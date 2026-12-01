@@ -1,0 +1,17 @@
+{
+  "format": "astral.actions",
+  "version": 1,
+  "actions": {
+    "move": { "type": "axis2", "x": { "negative": ["A"], "positive": ["D"] },
+                "y": { "negative": ["S"], "positive": ["W"] } },
+    "look": { "type": "axis2", "mouse_delta": [1, 1] },
+    "turn": { "type": "axis", "negative": ["Right"], "positive": ["Left"] },
+    "tilt": { "type": "axis", "negative": ["Down"], "positive": ["Up"] },
+    "sprint": { "type": "button", "keys": ["LeftShift"] },
+    "jump": { "type": "button", "keys": ["Space"] },
+    "fire": { "type": "button", "keys": ["F"], "mouse": ["Left"] },
+    "aim": { "type": "button", "mouse": ["Right"] },
+    "reload": { "type": "button", "keys": ["R"] },
+    "restart": { "type": "button", "keys": ["Enter"] }
+  }
+}

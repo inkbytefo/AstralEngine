@@ -1,0 +1,33 @@
+{
+  "format": "astral.feature",
+  "version": 1,
+  "name": "skirmish",
+  "components": ["quay::Tuning", "quay::Match", "quay::Player", "quay::Sentinel"],
+  "events": ["quay::Cue"],
+  "exports": { "headers": ["skirmish.hpp"] },
+  "scripts": ["features/skirmish/input.luau", "features/skirmish/skirmish.luau"],
+  "actions": ["features/skirmish/quay.actions"],
+  "settings": {
+    "round_seconds": 120,
+    "walk_speed": 5.2,
+    "sprint_speed": 8,
+    "aim_speed": 3.4,
+    "mouse_scale": 0.0022,
+    "eye_height": 1.58,
+    "fire_interval": 0.11,
+    "reload_seconds": 1.35,
+    "respawn_seconds": 2.35,
+    "shield_seconds": 2,
+    "shot_range": 75,
+    "bot_speed": 2.4,
+    "bot_range": 21,
+    "bot_interval": 0.62,
+    "goal": 15,
+    "max_health": 100,
+    "magazine": 24,
+    "reserve": 96,
+    "shot_damage": 35,
+    "bot_health": 100,
+    "bot_damage": 11
+  }
+}
