@@ -1,0 +1,15 @@
+{
+  "format": "astral.material",
+  "version": 1,
+  "type": "pbr",
+  "values": {
+    "base_color": [
+      0.074,
+      0.1,
+      0.11,
+      1
+    ],
+    "roughness": 0.65,
+    "metallic": 0.4
+  }
+}

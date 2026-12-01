@@ -1,0 +1,398 @@
+{
+  "format": "astral.scene",
+  "version": 1,
+  "sun": {"direction": [-0.58, -0.68, 0.43], "color": [1.0, 0.83, 0.64], "intensity": 2.45},
+  "environment": {"sky": [0.38, 0.53, 0.68], "ground": [0.31, 0.29, 0.24], "ambient": 0.56, "exposure": 1.0, "aerial_extinction": 0.0025, "aerial_start_m": 17},
+  "entities": [
+    {"id": 1, "components": {
+      "astral::Name": {"value": "operator"},
+      "astral::Transform": {"position": [0, 0.035, 14]},
+      "astral::CharacterController": {"desc": {"radius": 0.3, "height": 1.74}}
+    }},
+    {"id": 2, "components": {
+      "astral::Name": {"value": "deck"},
+      "astral::Transform": {"position": [0, -0.35, 0], "scale": [37, 0.7, 52]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/grid-floor.material"},
+      "astral::RigidBody": {"desc": {"motion": "Static", "layer": 1}}
+    }},
+    {"id": 3, "components": {
+      "astral::Name": {"value": "mid-aisle"},
+      "astral::Transform": {"position": [0, 0.008, 0], "scale": [8.9, 0.013, 51]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/grid-aisle.material"}
+    }},
+    {"id": 4, "components": {
+      "astral::Name": {"value": "west-wall"},
+      "astral::Transform": {"position": [-18.4, 1.23, 0], "scale": [0.72, 2.46, 52]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/grid-boundary.material"},
+      "astral::RigidBody": {"desc": {"motion": "Static", "layer": 1}}
+    }},
+    {"id": 5, "components": {
+      "astral::Name": {"value": "west-coping"},
+      "astral::Transform": {"position": [-18.4, 2.53, 0], "scale": [0.9, 0.15, 52]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/yard-steel.material"}
+    }},
+    {"id": 6, "components": {
+      "astral::Name": {"value": "east-wall"},
+      "astral::Transform": {"position": [18.4, 1.23, 0], "scale": [0.72, 2.46, 52]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/grid-boundary.material"},
+      "astral::RigidBody": {"desc": {"motion": "Static", "layer": 1}}
+    }},
+    {"id": 7, "components": {
+      "astral::Name": {"value": "east-coping"},
+      "astral::Transform": {"position": [18.4, 2.53, 0], "scale": [0.9, 0.15, 52]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/yard-steel.material"}
+    }},
+    {"id": 8, "components": {
+      "astral::Name": {"value": "north-wall"},
+      "astral::Transform": {"position": [0, 1.28, -25.85], "scale": [37, 2.56, 0.7]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/grid-boundary.material"},
+      "astral::RigidBody": {"desc": {"motion": "Static", "layer": 1}}
+    }},
+    {"id": 9, "components": {
+      "astral::Name": {"value": "north-coping"},
+      "astral::Transform": {"position": [0, 2.63, -25.85], "scale": [37, 0.14, 0.82]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/yard-steel.material"}
+    }},
+    {"id": 10, "components": {
+      "astral::Name": {"value": "south-wall"},
+      "astral::Transform": {"position": [0, 1.28, 25.85], "scale": [37, 2.56, 0.7]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/grid-boundary.material"},
+      "astral::RigidBody": {"desc": {"motion": "Static", "layer": 1}}
+    }},
+    {"id": 11, "components": {
+      "astral::Name": {"value": "south-coping"},
+      "astral::Transform": {"position": [0, 2.63, 25.85], "scale": [37, 0.14, 0.82]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/yard-steel.material"}
+    }},
+    {"id": 12, "components": {
+      "astral::Name": {"value": "container-mid-west-south"},
+      "astral::Transform": {"position": [-5.8, 1.37, 9.1], "scale": [2.55, 2.74, 8.3]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/grid-petrol.material"},
+      "astral::RigidBody": {"desc": {"motion": "Static", "layer": 1}}
+    }},
+    {"id": 13, "components": {
+      "astral::Name": {"value": "container-mid-west-south-top"},
+      "astral::Transform": {"position": [-5.8, 4.11, 9.1], "scale": [2.55, 2.74, 8.3]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/grid-boundary.material"},
+      "astral::RigidBody": {"desc": {"motion": "Static", "layer": 1}}
+    }},
+    {"id": 14, "components": {
+      "astral::Name": {"value": "container-mid-east-south"},
+      "astral::Transform": {"position": [5.8, 1.37, 9.1], "scale": [2.55, 2.74, 10.2]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/grid-oxide.material"},
+      "astral::RigidBody": {"desc": {"motion": "Static", "layer": 1}}
+    }},
+    {"id": 15, "components": {
+      "astral::Name": {"value": "container-mid-east-north"},
+      "astral::Transform": {"position": [5.8, 1.37, -6.8], "scale": [2.55, 2.74, 9.2]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/grid-petrol.material"},
+      "astral::RigidBody": {"desc": {"motion": "Static", "layer": 1}}
+    }},
+    {"id": 16, "components": {
+      "astral::Name": {"value": "container-mid-east-north-top"},
+      "astral::Transform": {"position": [5.8, 4.11, -6.8], "scale": [2.55, 2.74, 8.4]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/grid-oxide.material"},
+      "astral::RigidBody": {"desc": {"motion": "Static", "layer": 1}}
+    }},
+    {"id": 17, "components": {
+      "astral::Name": {"value": "container-mid-west-north"},
+      "astral::Transform": {"position": [-5.8, 1.37, -8.3], "scale": [2.55, 2.74, 9.2]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/grid-oxide.material"},
+      "astral::RigidBody": {"desc": {"motion": "Static", "layer": 1}}
+    }},
+    {"id": 18, "components": {
+      "astral::Name": {"value": "container-west-far-end"},
+      "astral::Transform": {"position": [-11.8, 1.37, -21.2], "scale": [2.55, 2.74, 5.5]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/grid-petrol.material"},
+      "astral::RigidBody": {"desc": {"motion": "Static", "layer": 1}}
+    }},
+    {"id": 19, "components": {
+      "astral::Name": {"value": "container-east-far-end"},
+      "astral::Transform": {"position": [11.8, 1.37, 20.5], "scale": [2.55, 2.74, 7.1]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/grid-boundary.material"},
+      "astral::RigidBody": {"desc": {"motion": "Static", "layer": 1}}
+    }},
+    {"id": 20, "components": {
+      "astral::Name": {"value": "container-mid-east-far"},
+      "astral::Transform": {"position": [5.7, 1.37, -20.5], "scale": [2.55, 2.74, 5.5]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/grid-oxide.material"},
+      "astral::RigidBody": {"desc": {"motion": "Static", "layer": 1}}
+    }},
+    {"id": 21, "components": {
+      "astral::Name": {"value": "container-mid-west-far"},
+      "astral::Transform": {"position": [-5.7, 1.37, -19.4], "scale": [2.55, 2.74, 6.2]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/grid-petrol.material"},
+      "astral::RigidBody": {"desc": {"motion": "Static", "layer": 1}}
+    }},
+    {"id": 22, "components": {
+      "astral::Name": {"value": "east-entry-cover"},
+      "astral::Transform": {"position": [5.8, 0.66, 15.3], "scale": [2.4, 1.32, 2.8]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/grid-cover.material"},
+      "astral::RigidBody": {"desc": {"motion": "Static", "layer": 1}}
+    }},
+    {"id": 23, "components": {
+      "astral::Name": {"value": "mid-cover-south"},
+      "astral::Transform": {"position": [-2.7, 0.58, 3.6], "scale": [1.4, 1.16, 2.35]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/grid-cover.material"},
+      "astral::RigidBody": {"desc": {"motion": "Static", "layer": 1}}
+    }},
+    {"id": 24, "components": {
+      "astral::Name": {"value": "mid-cover-north"},
+      "astral::Transform": {"position": [2.75, 0.675, -8.0], "scale": [1.6, 1.35, 2.2]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/grid-cover.material"},
+      "astral::RigidBody": {"desc": {"motion": "Static", "layer": 1}}
+    }},
+    {"id": 25, "components": {
+      "astral::Name": {"value": "west-cover-center"},
+      "astral::Transform": {"position": [-12.9, 0.675, 5.0], "scale": [2.8, 1.35, 2.4]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/grid-cover.material"},
+      "astral::RigidBody": {"desc": {"motion": "Static", "layer": 1}}
+    }},
+    {"id": 26, "components": {
+      "astral::Name": {"value": "east-cover-north"},
+      "astral::Transform": {"position": [12.5, 0.725, -8.5], "scale": [2.4, 1.45, 2.7]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/grid-cover.material"},
+      "astral::RigidBody": {"desc": {"motion": "Static", "layer": 1}}
+    }},
+    {"id": 27, "components": {
+      "astral::Name": {"value": "west-cover-south"},
+      "astral::Transform": {"position": [-13.0, 0.85, 16.0], "scale": [2.2, 1.7, 2.6]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/grid-cover.material"},
+      "astral::RigidBody": {"desc": {"motion": "Static", "layer": 1}}
+    }},
+    {"id": 28, "components": {
+      "astral::Name": {"value": "mid-north-cover"},
+      "astral::Transform": {"position": [-2.2, 0.65, -17.6], "scale": [3.1, 1.3, 1.8]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/grid-cover.material"},
+      "astral::RigidBody": {"desc": {"motion": "Static", "layer": 1}}
+    }},
+    {"id": 29, "components": {
+      "astral::Name": {"value": "gantry-front-west-post"},
+      "astral::Transform": {"position": [-15.5, 5.45, -14.5], "scale": [0.58, 10.9, 0.68]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/yard-steel.material"},
+      "astral::RigidBody": {"desc": {"motion": "Static", "layer": 1}}
+    }},
+    {"id": 30, "components": {
+      "astral::Name": {"value": "gantry-front-west-foot"},
+      "astral::Transform": {"position": [-15.5, 0.4, -14.5], "scale": [1.4, 0.8, 1.4]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/grid-cover.material"},
+      "astral::RigidBody": {"desc": {"motion": "Static", "layer": 1}}
+    }},
+    {"id": 31, "components": {
+      "astral::Name": {"value": "gantry-front-east-post"},
+      "astral::Transform": {"position": [15.5, 5.45, -14.5], "scale": [0.58, 10.9, 0.68]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/yard-steel.material"},
+      "astral::RigidBody": {"desc": {"motion": "Static", "layer": 1}}
+    }},
+    {"id": 32, "components": {
+      "astral::Name": {"value": "gantry-front-east-foot"},
+      "astral::Transform": {"position": [15.5, 0.4, -14.5], "scale": [1.4, 0.8, 1.4]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/grid-cover.material"},
+      "astral::RigidBody": {"desc": {"motion": "Static", "layer": 1}}
+    }},
+    {"id": 33, "components": {
+      "astral::Name": {"value": "gantry-front-lower"},
+      "astral::Transform": {"position": [0, 10.9, -14.5], "scale": [33.0, 0.43, 0.66]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/yard-steel.material"}
+    }},
+    {"id": 34, "components": {
+      "astral::Name": {"value": "gantry-front-upper"},
+      "astral::Transform": {"position": [0, 13.2, -14.5], "scale": [33.0, 0.39, 0.56]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/yard-ochre.material"}
+    }},
+    {"id": 35, "components": {
+      "astral::Name": {"value": "gantry-front-brace-1"},
+      "astral::Transform": {"position": [-13.2, 12.05, -14.5], "scale": [0.24, 4.0, 0.29], "rotation": [-0.0, -0.0, -0.45733845, 0.88929272]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/yard-steel.material"}
+    }},
+    {"id": 36, "components": {
+      "astral::Name": {"value": "gantry-front-brace-2"},
+      "astral::Transform": {"position": [-9.9, 12.05, -14.5], "scale": [0.24, 4.0, 0.29], "rotation": [0.0, 0.0, 0.45733845, 0.88929272]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/yard-steel.material"}
+    }},
+    {"id": 37, "components": {
+      "astral::Name": {"value": "gantry-front-brace-3"},
+      "astral::Transform": {"position": [-6.6, 12.05, -14.5], "scale": [0.24, 4.0, 0.29], "rotation": [-0.0, -0.0, -0.45733845, 0.88929272]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/yard-steel.material"}
+    }},
+    {"id": 38, "components": {
+      "astral::Name": {"value": "gantry-front-brace-4"},
+      "astral::Transform": {"position": [-3.3, 12.05, -14.5], "scale": [0.24, 4.0, 0.29], "rotation": [0.0, 0.0, 0.45733845, 0.88929272]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/yard-steel.material"}
+    }},
+    {"id": 39, "components": {
+      "astral::Name": {"value": "gantry-front-brace-5"},
+      "astral::Transform": {"position": [0.0, 12.05, -14.5], "scale": [0.24, 4.0, 0.29], "rotation": [-0.0, -0.0, -0.45733845, 0.88929272]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/yard-steel.material"}
+    }},
+    {"id": 40, "components": {
+      "astral::Name": {"value": "gantry-front-brace-6"},
+      "astral::Transform": {"position": [3.3, 12.05, -14.5], "scale": [0.24, 4.0, 0.29], "rotation": [0.0, 0.0, 0.45733845, 0.88929272]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/yard-steel.material"}
+    }},
+    {"id": 41, "components": {
+      "astral::Name": {"value": "gantry-front-brace-7"},
+      "astral::Transform": {"position": [6.6, 12.05, -14.5], "scale": [0.24, 4.0, 0.29], "rotation": [-0.0, -0.0, -0.45733845, 0.88929272]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/yard-steel.material"}
+    }},
+    {"id": 42, "components": {
+      "astral::Name": {"value": "gantry-front-brace-8"},
+      "astral::Transform": {"position": [9.9, 12.05, -14.5], "scale": [0.24, 4.0, 0.29], "rotation": [0.0, 0.0, 0.45733845, 0.88929272]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/yard-steel.material"}
+    }},
+    {"id": 43, "components": {
+      "astral::Name": {"value": "gantry-front-brace-9"},
+      "astral::Transform": {"position": [13.2, 12.05, -14.5], "scale": [0.24, 4.0, 0.29], "rotation": [-0.0, -0.0, -0.45733845, 0.88929272]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/yard-steel.material"}
+    }},
+    {"id": 44, "components": {
+      "astral::Name": {"value": "gantry-back-west-post"},
+      "astral::Transform": {"position": [-15.5, 5.45, -21.5], "scale": [0.58, 10.9, 0.68]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/yard-steel.material"},
+      "astral::RigidBody": {"desc": {"motion": "Static", "layer": 1}}
+    }},
+    {"id": 45, "components": {
+      "astral::Name": {"value": "gantry-back-west-foot"},
+      "astral::Transform": {"position": [-15.5, 0.4, -21.5], "scale": [1.4, 0.8, 1.4]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/grid-cover.material"},
+      "astral::RigidBody": {"desc": {"motion": "Static", "layer": 1}}
+    }},
+    {"id": 46, "components": {
+      "astral::Name": {"value": "gantry-back-east-post"},
+      "astral::Transform": {"position": [15.5, 5.45, -21.5], "scale": [0.58, 10.9, 0.68]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/yard-steel.material"},
+      "astral::RigidBody": {"desc": {"motion": "Static", "layer": 1}}
+    }},
+    {"id": 47, "components": {
+      "astral::Name": {"value": "gantry-back-east-foot"},
+      "astral::Transform": {"position": [15.5, 0.4, -21.5], "scale": [1.4, 0.8, 1.4]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/grid-cover.material"},
+      "astral::RigidBody": {"desc": {"motion": "Static", "layer": 1}}
+    }},
+    {"id": 48, "components": {
+      "astral::Name": {"value": "gantry-back-lower"},
+      "astral::Transform": {"position": [0, 10.9, -21.5], "scale": [33.0, 0.43, 0.66]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/yard-steel.material"}
+    }},
+    {"id": 49, "components": {
+      "astral::Name": {"value": "gantry-back-upper"},
+      "astral::Transform": {"position": [0, 13.2, -21.5], "scale": [33.0, 0.39, 0.56]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/yard-ochre.material"}
+    }},
+    {"id": 50, "components": {
+      "astral::Name": {"value": "gantry-back-brace-1"},
+      "astral::Transform": {"position": [-13.2, 12.05, -21.5], "scale": [0.24, 4.0, 0.29], "rotation": [-0.0, -0.0, -0.45733845, 0.88929272]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/yard-steel.material"}
+    }},
+    {"id": 51, "components": {
+      "astral::Name": {"value": "gantry-back-brace-2"},
+      "astral::Transform": {"position": [-9.9, 12.05, -21.5], "scale": [0.24, 4.0, 0.29], "rotation": [0.0, 0.0, 0.45733845, 0.88929272]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/yard-steel.material"}
+    }},
+    {"id": 52, "components": {
+      "astral::Name": {"value": "gantry-back-brace-3"},
+      "astral::Transform": {"position": [-6.6, 12.05, -21.5], "scale": [0.24, 4.0, 0.29], "rotation": [-0.0, -0.0, -0.45733845, 0.88929272]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/yard-steel.material"}
+    }},
+    {"id": 53, "components": {
+      "astral::Name": {"value": "gantry-back-brace-4"},
+      "astral::Transform": {"position": [-3.3, 12.05, -21.5], "scale": [0.24, 4.0, 0.29], "rotation": [0.0, 0.0, 0.45733845, 0.88929272]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/yard-steel.material"}
+    }},
+    {"id": 54, "components": {
+      "astral::Name": {"value": "gantry-back-brace-5"},
+      "astral::Transform": {"position": [0.0, 12.05, -21.5], "scale": [0.24, 4.0, 0.29], "rotation": [-0.0, -0.0, -0.45733845, 0.88929272]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/yard-steel.material"}
+    }},
+    {"id": 55, "components": {
+      "astral::Name": {"value": "gantry-back-brace-6"},
+      "astral::Transform": {"position": [3.3, 12.05, -21.5], "scale": [0.24, 4.0, 0.29], "rotation": [0.0, 0.0, 0.45733845, 0.88929272]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/yard-steel.material"}
+    }},
+    {"id": 56, "components": {
+      "astral::Name": {"value": "gantry-back-brace-7"},
+      "astral::Transform": {"position": [6.6, 12.05, -21.5], "scale": [0.24, 4.0, 0.29], "rotation": [-0.0, -0.0, -0.45733845, 0.88929272]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/yard-steel.material"}
+    }},
+    {"id": 57, "components": {
+      "astral::Name": {"value": "gantry-back-brace-8"},
+      "astral::Transform": {"position": [9.9, 12.05, -21.5], "scale": [0.24, 4.0, 0.29], "rotation": [0.0, 0.0, 0.45733845, 0.88929272]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/yard-steel.material"}
+    }},
+    {"id": 58, "components": {
+      "astral::Name": {"value": "gantry-back-brace-9"},
+      "astral::Transform": {"position": [13.2, 12.05, -21.5], "scale": [0.24, 4.0, 0.29], "rotation": [-0.0, -0.0, -0.45733845, 0.88929272]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/yard-steel.material"}
+    }},
+    {"id": 59, "components": {
+      "astral::Name": {"value": "gantry-carrier"},
+      "astral::Transform": {"position": [2.3, 10.7, -18], "scale": [2.3, 0.64, 8.0]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/yard-ochre.material"}
+    }},
+    {"id": 60, "components": {
+      "astral::Name": {"value": "gantry-cable"},
+      "astral::Transform": {"position": [2.3, 8.6, -18], "scale": [0.095, 3.9, 0.095]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/yard-steel.material"}
+    }},
+    {"id": 61, "components": {
+      "astral::Name": {"value": "gantry-hook"},
+      "astral::Transform": {"position": [2.3, 6.47, -18], "scale": [0.82, 0.39, 0.45]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/yard-ochre.material"}
+    }},
+    {"id": 62, "components": {
+      "astral::Name": {"value": "harbor-water"},
+      "astral::Transform": {"position": [0, -0.87, -29], "scale": [280, 0.11, 210]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/yard-water.material"}
+    }},
+    {"id": 63, "components": {
+      "astral::Name": {"value": "warehouse-1"},
+      "astral::Transform": {"position": [-39, 3, -43], "scale": [7, 6, 9]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/yard-steel.material"}
+    }},
+    {"id": 64, "components": {
+      "astral::Name": {"value": "warehouse-2"},
+      "astral::Transform": {"position": [-28, 5, -61], "scale": [7, 10, 9]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/yard-steel.material"}
+    }},
+    {"id": 65, "components": {
+      "astral::Name": {"value": "warehouse-3"},
+      "astral::Transform": {"position": [14, 4, -71], "scale": [7, 8, 9]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/yard-steel.material"}
+    }},
+    {"id": 66, "components": {
+      "astral::Name": {"value": "warehouse-4"},
+      "astral::Transform": {"position": [25, 5, -66], "scale": [7, 10, 9]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/yard-steel.material"}
+    }},
+    {"id": 67, "components": {
+      "astral::Name": {"value": "warehouse-5"},
+      "astral::Transform": {"position": [40, 8, -51], "scale": [7, 16, 9]},
+      "astral::PrimitiveMesh": {"shape": "Cube", "material_file": "materials/yard-steel.material"}
+    }},
+    {"id": 68, "prefab": "prefabs/sentinel.prefab", "components": {
+      "astral::Name": {"value": "sentinel-mid"},
+      "astral::Transform": {"position": [0, 0.91, -4.4]},
+      "quay::Sentinel": {"patrol": [-2.5, 0.91, -5.7], "offset": 0.48}
+    }},
+    {"id": 69, "prefab": "prefabs/sentinel.prefab", "components": {
+      "astral::Name": {"value": "sentinel-west"},
+      "astral::Transform": {"position": [-10.5, 0.91, -11.3]},
+      "quay::Sentinel": {"patrol": [-10.5, 0.91, 8.5], "offset": 0.75}
+    }},
+    {"id": 70, "prefab": "prefabs/sentinel.prefab", "components": {
+      "astral::Name": {"value": "sentinel-east"},
+      "astral::Transform": {"position": [10.5, 0.91, 5.5]},
+      "quay::Sentinel": {"patrol": [10.5, 0.91, -14.2], "offset": 0.85}
+    }},
+    {"id": 71, "prefab": "prefabs/sentinel.prefab", "components": {
+      "astral::Name": {"value": "sentinel-north"},
+      "astral::Transform": {"position": [2.4, 0.91, -23.4]},
+      "quay::Sentinel": {"patrol": [-2.2, 0.91, -21.1], "offset": 0.67}
+    }},
+    {"id": 72, "prefab": "prefabs/sentinel.prefab", "components": {
+      "astral::Name": {"value": "sentinel-outer"},
+      "astral::Transform": {"position": [-16.8, 0.91, -3.2]},
+      "quay::Sentinel": {"patrol": [-16.8, 0.91, 13.2], "offset": 1.15}
+    }}
+  ]
+}

@@ -1,6 +1,5 @@
 add_library(iron_quay_lib STATIC
     src/game.cpp
-    src/yard.cpp
     src/presentation.cpp
     src/features/skirmish/skirmish.cpp)
 target_include_directories(iron_quay_lib PUBLIC src)

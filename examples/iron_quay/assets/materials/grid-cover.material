@@ -1,0 +1,22 @@
+{
+  "format": "astral.material",
+  "version": 1,
+  "parent": "materials/grid-floor.material",
+  "values": {
+    "surface_color": [
+      0.48,
+      0.29,
+      0.095
+    ],
+    "line_color": [
+      0.64,
+      0.47,
+      0.23
+    ],
+    "major_line_color": [
+      0.75,
+      0.6,
+      0.36
+    ]
+  }
+}

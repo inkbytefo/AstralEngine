@@ -126,3 +126,37 @@ TEST_CASE("an exposed operator can be knocked out and respawns once with full ge
     CHECK(p.ammo == cfg.magazine);
     CHECK(p.shield > 0);
 }
+
+TEST_CASE("the yard scene uses block sizes for collision and places the operator and patrols") {
+    auto app = make_app();
+    play(app, 1);
+    auto& world = app.world();
+    const Entity cover = find_by_name(world, "mid-cover-south");
+    REQUIRE(cover.valid());
+    const auto* mesh = world.get<const PrimitiveMesh>(cover);
+    const auto* transform = world.get<const Transform>(cover);
+    const auto* body = world.get<const RigidBody>(cover);
+    REQUIRE(mesh != nullptr);
+    REQUIRE(transform != nullptr);
+    REQUIRE(body != nullptr);
+    CHECK(mesh->material_file == "materials/grid-cover.material");
+    CHECK(body->desc.shape.half_extents == transform->scale * 0.5f);
+    CHECK(body->desc.motion == MotionType::Static);
+    CHECK(body->desc.layer == 1);
+    CHECK(app.context().physics->valid(body->handle));
+
+    const Entity player = find_by_name(world, "operator");
+    REQUIRE(world.has<CharacterController>(player));
+    const auto* p = world.get<const Player>(player);
+    REQUIRE(p != nullptr);
+    CHECK(p->spawn == Vec3{0, 0.035f, 14});
+
+    int sentinels = 0;
+    world.each<const Sentinel, const RigidBody>([&](const Sentinel& bot, const RigidBody& collider) {
+        ++sentinels;
+        CHECK(bot.health == app.context().singleton<Tuning>()->bot_health);
+        CHECK(bot.home != bot.patrol);
+        CHECK(collider.desc.motion == MotionType::Kinematic);
+    });
+    CHECK(sentinels == 5);
+}

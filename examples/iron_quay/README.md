@@ -29,6 +29,9 @@ build/debug/packages/iron_quay/iron_quay
 
 Windows'ta aynı hedefi x64 Native Tools Command Prompt ile derle ve paket içindeki `iron_quay.exe` dosyasını çalıştır. Paket, çalıştırılabilir dosyayı ve yanındaki `iron_quay.apak` varlık arşivini birlikte kullanır.
 
-## Kod
+## Blockout ve oyun kodu
 
-`assets/features/skirmish` giriş eşlemesini, maç ayarlarını ve 60 Hz oyun kurallarını tutar. `src/yard.cpp` liman sahnesini ve geometriyle eşleşen çarpışma gövdelerini kurar. `src/presentation.cpp` kamera, birinci şahıs silah modeli, HUD, efekt ve sesleri sunar. Arena ve sesler bu prototip için üretildi.
+- `assets/scenes/yard.scene` liman geometrisini, ışığı, oyuncu başlangıcını ve devriye noktalarını içerir. Bir siperin boyutunu değiştirmek için `Transform.scale` değerini metre cinsinden düzenle. Statik kutular yüklenirken çarpışma boyutu bu değerden hesaplanır.
+- `assets/prefabs/sentinel.prefab` gözcü modelini ve çarpışma gövdesini tanımlar. Her gözcünün başlangıç noktası, devriye hedefi ve tepki süresi sahne dosyasındadır.
+- `assets/materials/grid-floor.material` ve ondan türeyen renkler aynı dünya koordinatlarına hizalanır. İnce çizgiler 1 m, belirgin çizgiler 5 m aralıklıdır.
+- `assets/features/skirmish` giriş eşlemesini, maç ayarlarını ve 60 Hz oyun kurallarını tutar. `src/presentation.cpp` kamera, birinci şahıs silah modeli, HUD, efekt ve sesleri yönetir.

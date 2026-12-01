@@ -196,9 +196,6 @@ void carbine_model(Context& ctx, Entity root) {
 } // namespace
 
 void build_presentation(Context& ctx) {
-    ctx.sun = {.direction = {-0.58f, -0.68f, 0.43f}, .color = {1.0f, 0.83f, 0.64f}, .intensity = 2.45f};
-    ctx.environment = {.sky = {0.38f, 0.53f, 0.68f}, .ground = {0.31f, 0.29f, 0.24f},
-                       .ambient = 0.56f, .exposure = 1.00f, .aerial_extinction = 0.0025f, .aerial_start_m = 17};
     ctx.sky = ctx.materials().load_material("materials/quay_sky.material");
     const Entity camera = ctx.world.create(Transform{}, Camera{.fov_y = radians(66), .near_plane = 0.055f, .far_plane = 160});
     const Entity carbine = ctx.world.create(Transform{.scale = {0.83f, 0.83f, 0.83f}}, Parent{camera});
