@@ -1,0 +1,32 @@
+shader_type surface;
+
+uniform vec3 surface_color = vec3(0.115, 0.145, 0.165);
+uniform vec3 line_color = vec3(0.40, 0.46, 0.48);
+uniform vec3 major_line_color = vec3(0.59, 0.65, 0.66);
+
+float grid_line(vec2 position, vec2 pixel_span, float spacing, float width) {
+    vec2 distance_to_line = abs(fract(position / spacing + 0.5) - 0.5) * spacing;
+    vec2 filter_width = max(pixel_span * 0.6, vec2(0.001));
+    vec2 coverage = 1.0 - smoothstep(vec2(width * 0.65), vec2(width) + filter_width, distance_to_line);
+    return max(coverage.x, coverage.y);
+}
+
+void surface() {
+    // Select the plane of the box face. World coordinates keep adjacent blocks on the same metre grid.
+    vec3 face = abs(NORMAL);
+    vec2 position = WORLD_POSITION.xz;
+    if (face.x > face.y && face.x >= face.z) {
+        position = WORLD_POSITION.zy;
+    } else if (face.z > face.y) {
+        position = WORLD_POSITION.xy;
+    }
+
+    vec2 pixel_span = abs(dFdx(position)) + abs(dFdy(position));
+    float footprint = max(pixel_span.x, pixel_span.y);
+    float minor = grid_line(position, pixel_span, 1.0, 0.012)
+        * (1.0 - smoothstep(0.04, 0.24, footprint));
+    float major = grid_line(position, pixel_span, 5.0, 0.034)
+        * (1.0 - smoothstep(0.20, 0.90, footprint));
+    ALBEDO = mix(mix(surface_color, line_color, minor), major_line_color, major);
+    ROUGHNESS = 0.88;
+}

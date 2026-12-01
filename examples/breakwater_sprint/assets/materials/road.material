@@ -1,0 +1,10 @@
+{
+  "format": "astral.material",
+  "version": 1,
+  "shader": "shaders/meter_grid.ashader",
+  "values": {
+    "surface_color": [0.078, 0.094, 0.102],
+    "line_color": [0.122, 0.146, 0.152],
+    "major_line_color": [0.17, 0.194, 0.211]
+  }
+}

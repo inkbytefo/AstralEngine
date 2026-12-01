@@ -1,0 +1,12 @@
+{
+  "format": "astral.actions",
+  "version": 1,
+  "actions": {
+    "steer": { "type": "axis", "negative": ["A", "Left"], "positive": ["D", "Right"], "gamepad_axis": "LeftX" },
+    "gas": { "type": "axis", "positive": ["W", "Up"], "gamepad_axis": "RightTrigger" },
+    "brake": { "type": "axis", "positive": ["S", "Down"], "gamepad_axis": "LeftTrigger" },
+    "drift": { "type": "button", "keys": ["Space"], "gamepad": ["X"] },
+    "boost": { "type": "button", "keys": ["LeftShift"], "gamepad": ["A"] },
+    "restart": { "type": "button", "keys": ["R", "Enter"], "gamepad": ["Start"] }
+  }
+}
