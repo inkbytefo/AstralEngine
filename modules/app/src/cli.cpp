@@ -74,6 +74,10 @@ core::Result<void> parse_cli_args(int argc, const char* const* argv, AppConfig& 
 
         if (arg == "--headless") {
             config.headless = true;
+        } else if (arg == "--gpu") {
+            config.enable_gpu = true;
+        } else if (arg == "--no-validation") {
+            config.enable_validation = false;
         } else if (arg == "--mcp-stdio") {
             config.enable_mcp_stdio = true;
         } else if (matches_flag(arg, "--mcp-port")) {

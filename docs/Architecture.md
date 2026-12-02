@@ -1,6 +1,6 @@
 # AstralEngine v4 — System Architecture
 
-**Status:** Phase 1 Complete (`core`, `platform`, `world`, `agent_control`, `app`, `phase1_sandbox`) — Phase 2 Next (`rhi`, `shader`, `render`)  
+**Status:** Phase 2 Complete (`core`, `platform`, `rhi`, `shader`, `render`, `world`, `agent_control`, `app`, `phase2_lit_cube`) — Phase 3 Next (`assets`, Photoreal PBR, Cornell Box)  
 **Target Standard:** C++20 + CMake 3.25+ · Windows (primary), Linux, macOS  
 **Decisions:** [ADR Index](decisions/README.md) (`ADR-001`–`ADR-015`)
 
@@ -184,8 +184,8 @@ flowchart LR
 
 1. **Phase 0 (Completed):** Architecture, ADRs `001`–`015`, `Architecture.md`, `AGENTS.md`, `.clang-format`, verified CTest guardrails, repo skills.
 2. **Phase 1 (Completed) — Foundation & Agent Loop:** `core`, `platform` (SDL3), `world` (ECS), `agent_control` (MCP/JSON-RPC), minimal `app` + `examples/phase1_sandbox` headless/windowed demo (13/13 CTest suites passing in Debug & Release, zero warnings).
-3. **Phase 2 (Next) — GPU & FrameGraph Core:** `rhi` (Vulkan 1.3 + Null + Async Transfer), `shader` (Slang → SPIR-V), `render` (SSA `RenderGraph` + readback) + headless GPU validation & golden cube tests.
-4. **Phase 3 — Assets & Photoreal PBR:** `assets` (glTF 2.0, HDRI, `.apak`, ref-counted unload) + Clustered Forward+ PBR, IBL, Soft Shadows, GTAO, Clearcoat, HDR/AgX + **Cornell Box Showcase**.
+3. **Phase 2 (Completed) — GPU & FrameGraph Core:** `rhi` (Vulkan 1.3 + Null + Async Transfer), `shader` (Slang → SPIR-V 1.6 + SHA-256 disk cache + reflection + `spirv-val`), `render` (512 KiB `LinearArena` SSA `RenderGraph` + `TransientPool` + Sync2 barriers + PNG readback + PSNR/SSIM golden comparator), `app` GPU & `render.*`/`test.*` RPCs, runnable `examples/phase2_lit_cube` (20/20 CTest suites passing in Debug & Release, zero warnings, zero Vulkan validation errors/warnings).
+4. **Phase 3 (Next) — Assets & Photoreal PBR:** `assets` (glTF 2.0, HDRI, `.apak`, ref-counted unload) + Clustered Forward+ PBR, IBL, Soft Shadows, GTAO, Clearcoat, HDR/AgX + **Cornell Box Showcase**.
 5. **Phase 4 — Physics, Audio & Scripting:** `physics` (Jolt + CCD + constraints + FTI), `audio` (`miniaudio` + buses + synth), `script` (Luau + `.d.luau` + `FeatureSet`) + **All-Features Integration Scene**.
 6. **Phase 5 — Editor & Standalone Export:** GPU-free `editor_core` (undo/redo, `InspectorDom`, PiE), isolated ImGui `editor`, `astral-cook` + `astral-pack` standalone exporter.
 7. **Phase 6 — Acceptance Game:** **3D Pinball** built exclusively via public engine API, packaged as standalone executable, verified by automated AI-agent playthrough and golden screenshots.

@@ -7,12 +7,15 @@ set(_app_sources
 set(_app_public_deps
     Astral::Core
     Astral::Platform
+    Astral::Rhi
+    Astral::Shader
+    Astral::Render
     Astral::World
 )
 set(_app_private_deps "")
 
 if(ASTRAL_ENABLE_AGENT_CONTROL)
-    list(APPEND _app_sources src/app_rpc.cpp)
+    list(APPEND _app_sources src/app_rpc.cpp src/app_render_rpc.cpp)
     list(APPEND _app_private_deps Astral::AgentControl)
 endif()
 

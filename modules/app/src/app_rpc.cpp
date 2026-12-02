@@ -286,9 +286,12 @@ void register_app_rpc_methods(agent_control::CommandRegistry& registry, AppRpcHo
         [hooks](const core::JsonValue& params, const RpcContext&) {
             return handle_clear_input(hooks, params);
         });
+
+    register_render_rpc_methods(registry, std::move(hooks));
 }
 
 void unregister_app_rpc_methods(agent_control::CommandRegistry& registry) {
+    unregister_render_rpc_methods(registry);
     (void)registry.unregister_method("engine.step");
     (void)registry.unregister_method("engine.quit");
     (void)registry.unregister_method("input.inject_action");

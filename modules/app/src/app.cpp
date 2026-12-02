@@ -37,6 +37,17 @@ struct BoolGuard {
     ~BoolGuard() { flag = false; }
 };
 
+struct GpuState {
+    std::unique_ptr<rhi::IDevice> device;
+    std::unique_ptr<shader::ShaderCompiler> shader_compiler;
+    std::unique_ptr<render::RenderGraph> render_graph;
+    rhi::SwapchainHandle swapchain{};
+    ScreenshotRequest screenshot{};
+    uint32_t render_width = 0U;
+    uint32_t render_height = 0U;
+    bool rendered_this_frame = false;
+};
+
 [[nodiscard]] core::Result<void> validate_config(const AppConfig& cfg) {
     if (cfg.fixed_dt <= 0.0 || !std::isfinite(cfg.fixed_dt)) {
         return core::Error::make(core::ErrorCode::InvalidArgument,
@@ -86,6 +97,7 @@ struct App::Impl {
     platform::InputMap input_map;
     std::optional<platform::Platform> platform_ctx;
     std::optional<platform::Window> window;
+    GpuState gpu;
 #if ASTRAL_ENABLE_AGENT_CONTROL
     std::unique_ptr<agent_control::AgentServer> agent_server;
 #endif
@@ -99,44 +111,216 @@ struct App::Impl {
           world(&system_alloc) {
         logger.add_sink(&stderr_sink);
         world::register_core_components(types);
-        const core::ITimeSource* active_clock =
-            config.headless ? static_cast<const core::ITimeSource*>(&virtual_clock)
-                            : static_cast<const core::ITimeSource*>(&real_clock);
         core::JobSystemDesc job_desc{};
         if (config.worker_threads > 0U) {
             job_desc.compute_workers = config.worker_threads;
         }
         jobs = std::make_unique<core::JobSystem>(job_desc);
-
 #if ASTRAL_ENABLE_AGENT_CONTROL
         agent_server = std::make_unique<agent_control::AgentServer>();
-        agent_control::CommandRegistry* reg_ptr = &agent_server->registry();
-#else
-        agent_control::CommandRegistry* reg_ptr = nullptr;
 #endif
-        EngineServices::Refs refs{};
-        refs.world = &world;
-        refs.fixed_schedule = &fixed_schedule;
-        refs.update_schedule = &update_schedule;
-        refs.types = &types;
-        refs.input = &input;
-        refs.input_map = &input_map;
-        refs.jobs = jobs.get();
-        refs.logger = &logger;
-        refs.frame_arena = &frame_arena;
-        refs.clock = active_clock;
-        refs.agent_registry = reg_ptr;
-        refs.quit_flag = &loop.quit_requested;
-        refs.frame_index = &loop.frame_index;
-        refs.elapsed_seconds = &loop.elapsed_seconds;
-        services = std::make_unique<EngineServices>(refs);
+        refresh_service_refs();
     }
 
     [[nodiscard]] bool run_frame_internal(double forced_dt, bool pump_agent,
                                           double override_fixed_dt = -1.0);
+    [[nodiscard]] core::Result<void> init_gpu();
+    [[nodiscard]] core::Result<bool> sync_window_swapchain(bool want_capture);
+    [[nodiscard]] core::Result<void> render_gpu_frame(bool wait_complete);
+    void shutdown_gpu() noexcept;
+    void refresh_service_refs();
     void publish_status();
     void register_rpc_hooks();
 };
+
+void App::Impl::refresh_service_refs() {
+    const core::ITimeSource* active_clock =
+        config.headless ? static_cast<const core::ITimeSource*>(&virtual_clock)
+                        : static_cast<const core::ITimeSource*>(&real_clock);
+#if ASTRAL_ENABLE_AGENT_CONTROL
+    agent_control::CommandRegistry* reg_ptr = agent_server ? &agent_server->registry() : nullptr;
+#else
+    agent_control::CommandRegistry* reg_ptr = nullptr;
+#endif
+    EngineServices::Refs refs{};
+    refs.world = &world;
+    refs.fixed_schedule = &fixed_schedule;
+    refs.update_schedule = &update_schedule;
+    refs.types = &types;
+    refs.input = &input;
+    refs.input_map = &input_map;
+    refs.window = window.has_value() ? &(*window) : nullptr;
+    refs.jobs = jobs.get();
+    refs.logger = &logger;
+    refs.frame_arena = &frame_arena;
+    refs.clock = active_clock;
+    refs.rhi = gpu.device.get();
+    refs.shader_compiler = gpu.shader_compiler.get();
+    refs.render_graph = gpu.render_graph.get();
+    refs.screenshot_request = &gpu.screenshot;
+    refs.render_width = &gpu.render_width;
+    refs.render_height = &gpu.render_height;
+    refs.agent_registry = reg_ptr;
+    refs.quit_flag = &loop.quit_requested;
+    refs.frame_index = &loop.frame_index;
+    refs.elapsed_seconds = &loop.elapsed_seconds;
+    services = std::make_unique<EngineServices>(refs);
+}
+
+core::Result<void> App::Impl::init_gpu() {
+    gpu.render_width = config.width;
+    gpu.render_height = config.height;
+    if (!config.enable_gpu) {
+        return core::Result<void>::success();
+    }
+    rhi::DeviceDesc ddesc{};
+    ddesc.backend = rhi::BackendType::Vulkan;
+    ddesc.enable_validation = config.enable_validation;
+    ddesc.headless = config.headless;
+    ddesc.app_name = config.title;
+    if (!config.headless && window.has_value()) {
+        ddesc.required_instance_extensions = window->required_vulkan_extensions();
+    }
+    auto dev = rhi::create_device(ddesc);
+    if (!dev) {
+        return dev.error();
+    }
+    gpu.device = std::move(dev.value());
+    gpu.shader_compiler = std::make_unique<shader::ShaderCompiler>();
+    gpu.render_graph = std::make_unique<render::RenderGraph>(*gpu.device, system_alloc);
+    if (!config.headless && window.has_value()) {
+        gpu.render_width = std::max(window->drawable_width(), 1U);
+        gpu.render_height = std::max(window->drawable_height(), 1U);
+        auto sc = gpu.device->create_swapchain(
+            gpu.render_width, gpu.render_height, config.vsync,
+            [this](void* vk_instance) { return window->create_vulkan_surface(vk_instance); });
+        if (!sc) {
+            shutdown_gpu();
+            return sc.error();
+        }
+        gpu.swapchain = sc.value();
+    }
+    refresh_service_refs();
+    return core::Result<void>::success();
+}
+
+core::Result<bool> App::Impl::sync_window_swapchain(bool want_capture) {
+    if (config.headless || !window.has_value() || !gpu.swapchain.is_valid()) {
+        return true;
+    }
+    const uint32_t dw = window->drawable_width();
+    const uint32_t dh = window->drawable_height();
+    if (window->is_minimized() || dw == 0U || dh == 0U) {
+        gpu.screenshot.clear();
+        if (want_capture) {
+            return core::Error::make(core::ErrorCode::Unsupported,
+                                     "Cannot capture screenshot while minimized");
+        }
+        return false;
+    }
+    if (dw != gpu.render_width || dh != gpu.render_height) {
+        if (auto rr = gpu.device->resize_swapchain(gpu.swapchain, dw, dh); !rr) {
+            gpu.screenshot.clear();
+            return rr.error();
+        }
+        gpu.render_width = dw;
+        gpu.render_height = dh;
+    }
+    return true;
+}
+
+core::Result<void> App::Impl::render_gpu_frame(bool wait_complete) {
+    if (!gpu.device || !gpu.render_graph || !game) {
+        return core::Result<void>::success();
+    }
+    const bool want_capture = gpu.screenshot.active();
+    auto ready = sync_window_swapchain(want_capture);
+    if (!ready) {
+        return ready.error();
+    }
+    if (!ready.value()) {
+        return core::Result<void>::success();
+    }
+    rhi::TextureHandle backbuffer{};
+    uint32_t img_idx = 0U;
+    bool acquired = false;
+
+    auto slot = gpu.device->begin_frame();
+    if (!slot) {
+        gpu.screenshot.clear();
+        return slot.error();
+    }
+    if (gpu.swapchain.is_valid()) {
+        auto acq = gpu.device->acquire_next_image(gpu.swapchain, img_idx);
+        if (!acq) {
+            (void)gpu.device->resize_swapchain(gpu.swapchain, gpu.render_width, gpu.render_height);
+            gpu.screenshot.clear();
+            gpu.device->end_frame();
+            return want_capture ? acq.error() : core::Result<void>::success();
+        }
+        backbuffer = acq.value();
+        acquired = true;
+    }
+
+    gpu.render_graph->reset();
+    game->on_render(*services, *gpu.render_graph, backbuffer);
+    auto fail_cleanup = [&](core::Error err) -> core::Result<void> {
+        gpu.screenshot.clear();
+        if (acquired) {
+            (void)gpu.device->resize_swapchain(gpu.swapchain, gpu.render_width, gpu.render_height);
+        }
+        gpu.device->end_frame();
+        return err;
+    };
+    if (auto cr = gpu.render_graph->compile(); !cr) {
+        return fail_cleanup(cr.error());
+    }
+    auto cmd = gpu.device->begin_command_list(rhi::QueueType::Graphics);
+    if (!cmd) {
+        return fail_cleanup(cmd.error());
+    }
+    if (auto er = gpu.render_graph->execute(*cmd.value(), true); !er) {
+        (void)gpu.device->submit(*cmd.value(), true);
+        return fail_cleanup(er.error());
+    }
+    const bool sync_wait = wait_complete || want_capture;
+    if (auto sr = gpu.device->submit(*cmd.value(), sync_wait); !sr) {
+        return fail_cleanup(sr.error());
+    }
+    if (acquired) {
+        if (auto pr = gpu.device->present(gpu.swapchain, img_idx); !pr) {
+            (void)gpu.device->resize_swapchain(gpu.swapchain, gpu.render_width, gpu.render_height);
+        }
+    }
+    auto fr = gpu.render_graph->finalize_frame(sync_wait);
+    gpu.screenshot.clear();
+    gpu.device->end_frame();
+    gpu.rendered_this_frame = true;
+    if (!fr) {
+        return fr.error();
+    }
+    if (want_capture && gpu.render_graph->executed_capture_count() == 0U) {
+        return core::Error::make(core::ErrorCode::NotFound,
+                                 "No RenderGraph pass captured requested screenshot");
+    }
+    return core::Result<void>::success();
+}
+
+void App::Impl::shutdown_gpu() noexcept {
+    if (gpu.device) {
+        gpu.device->wait_idle();
+    }
+    if (gpu.render_graph) {
+        gpu.render_graph->release_transient_pool();
+        gpu.render_graph.reset();
+    }
+    gpu.shader_compiler.reset();
+    if (gpu.device && gpu.swapchain.is_valid()) {
+        gpu.device->destroy_swapchain(gpu.swapchain);
+        gpu.swapchain = {};
+    }
+    gpu.device.reset();
+}
 
 void App::Impl::publish_status() {
 #if ASTRAL_ENABLE_AGENT_CONTROL
@@ -148,6 +332,7 @@ void App::Impl::publish_status() {
     snap.frame_ms = loop.last_frame_ms;
     snap.fps = loop.last_frame_ms > 1.0e-6 ? (1000.0 / loop.last_frame_ms) : 0.0;
     snap.entity_count = world.entity_count();
+    snap.validation_errors = gpu.device ? gpu.device->validation_error_count() : 0U;
     snap.is_headless = config.headless;
     snap.active_scene = config.scene_name;
     agent_server->status().publish(std::move(snap));
@@ -180,7 +365,18 @@ void App::Impl::register_rpc_hooks() {
     hooks.request_quit = [this]() { loop.quit_requested = true; };
     hooks.get_frame_index = [this]() { return loop.frame_index; };
     hooks.get_elapsed_seconds = [this]() { return loop.elapsed_seconds; };
+    hooks.capture_screenshot = [this](std::string pass_name,
+                                      std::string path) -> core::Result<void> {
+        if (!gpu.device || !gpu.render_graph || !game) {
+            return core::Error::make(core::ErrorCode::Unsupported, "GPU renderer not initialized");
+        }
+        gpu.screenshot.pass_name = std::move(pass_name);
+        gpu.screenshot.output_png_path = std::move(path);
+        return render_gpu_frame(true);
+    };
     hooks.input = &input;
+    hooks.rhi = gpu.device.get();
+    hooks.render_graph = gpu.render_graph.get();
     detail::register_app_rpc_methods(agent_server->registry(), std::move(hooks));
 #endif
 }
@@ -193,6 +389,7 @@ bool App::Impl::run_frame_internal(double forced_dt, bool pump_agent, double ove
     // 1. BeginFrame: reset scratch arena, pump platform input, drain agent queue, then update
     //    action edges exactly once per frame.
     frame_arena.reset();
+    gpu.rendered_this_frame = false;
     input.begin_frame();
     if (window.has_value()) {
         window->poll_events(input);
@@ -255,6 +452,13 @@ bool App::Impl::run_frame_internal(double forced_dt, bool pump_agent, double ove
     update_schedule.run(world, *jobs, dt);
     world.propagate_transforms();
 
+    // 3.5. Render (when GPU enabled and not already rendered by a BeginFrame screenshot RPC).
+    if (gpu.device && gpu.render_graph && !gpu.rendered_this_frame) {
+        if (auto rr = render_gpu_frame(false); !rr) {
+            logger.error("render", rr.error().message);
+        }
+    }
+
     // 4. EndFrame: synchronize clocks, bump ECS ticks/events, and publish status snapshot.
     world.advance_tick();
     ++loop.frame_index;
@@ -304,6 +508,12 @@ core::Result<void> App::initialize(IGame& game) {
         return win.error();
     }
     impl_->window.emplace(std::move(win.value()));
+    impl_->refresh_service_refs();
+    if (auto gr = impl_->init_gpu(); !gr) {
+        impl_->window.reset();
+        impl_->platform_ctx.reset();
+        return gr.error();
+    }
     impl_->register_rpc_hooks();
     impl_->loop.last_clock_ns = impl_->real_clock.now_ns();
     impl_->loop.quit_requested = false;
@@ -317,6 +527,7 @@ core::Result<void> App::initialize(IGame& game) {
 #if ASTRAL_ENABLE_AGENT_CONTROL
         detail::unregister_app_rpc_methods(impl_->agent_server->registry());
 #endif
+        impl_->shutdown_gpu();
         impl_->window.reset();
         impl_->platform_ctx.reset();
         throw;
@@ -408,6 +619,7 @@ void App::shutdown() {
         impl_->game->on_shutdown(*impl_->services);
         impl_->game = nullptr;
     }
+    impl_->shutdown_gpu();
     impl_->window.reset();
     impl_->platform_ctx.reset();
     impl_->loop.initialized = false;

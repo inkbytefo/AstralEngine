@@ -1,0 +1,8 @@
+{"jsonrpc":"2.0","id":1,"method":"engine.step","params":{"frames":5,"fixed_dt":0.0166667}}
+{"jsonrpc":"2.0","id":2,"method":"render.screenshot","params":{"path":"cube_frame_a.png","pass_name":"LitCubePass"}}
+{"jsonrpc":"2.0","id":3,"method":"render.screenshot","params":{"path":"cube_frame_b.png","pass_name":"LitCubePass"}}
+{"jsonrpc":"2.0","id":4,"method":"render.list_passes","params":{}}
+{"jsonrpc":"2.0","id":5,"method":"render.get_stats","params":{}}
+{"jsonrpc":"2.0","id":6,"method":"test.assert_no_validation_errors","params":{}}
+{"jsonrpc":"2.0","id":7,"method":"test.compare_golden","params":{"actual_png":"cube_frame_a.png","expected_png":"cube_frame_b.png","diff_png":"cube_diff.png","min_psnr_db":40.0,"min_ssim":0.999,"max_channel_delta":0}}
+{"jsonrpc":"2.0","id":8,"method":"engine.quit","params":{}}

@@ -17,6 +17,9 @@ struct AppConfig {
     uint32_t width = 1280U;
     uint32_t height = 720U;
     bool headless = false;
+    bool enable_gpu = false;
+    bool enable_validation = true;
+    bool vsync = true;
     double fixed_dt = 1.0 / 120.0;
     uint32_t max_substeps = 4U;
     double max_frame_dt = 0.25;

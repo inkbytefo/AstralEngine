@@ -6,16 +6,32 @@
 #include "astral/core/log.hpp"
 #include "astral/core/reflect.hpp"
 #include "astral/platform/input.hpp"
+#include "astral/platform/window.hpp"
+#include "astral/render/render_graph.hpp"
+#include "astral/rhi/device.hpp"
+#include "astral/shader/compiler.hpp"
 #include "astral/world/schedule.hpp"
 #include "astral/world/world.hpp"
 
 #include <cstdint>
+#include <string>
 
 namespace astral::agent_control {
 class CommandRegistry;
 }
 
 namespace astral::app {
+
+struct ScreenshotRequest {
+    std::string pass_name;
+    std::string output_png_path;
+
+    [[nodiscard]] bool active() const noexcept { return !output_png_path.empty(); }
+    void clear() noexcept {
+        pass_name.clear();
+        output_png_path.clear();
+    }
+};
 
 // Lightweight non-owning facade injected into IGame callbacks (ADR-015; narrow view well within
 // the 25-member struct budget, zero ImGui, zero mutable globals).
@@ -28,10 +44,17 @@ public:
         core::TypeRegistry* types = nullptr;
         platform::InputState* input = nullptr;
         platform::InputMap* input_map = nullptr;
+        platform::Window* window = nullptr;
         core::JobSystem* jobs = nullptr;
         core::Logger* logger = nullptr;
         core::LinearArena* frame_arena = nullptr;
         const core::ITimeSource* clock = nullptr;
+        rhi::IDevice* rhi = nullptr;
+        shader::ShaderCompiler* shader_compiler = nullptr;
+        render::RenderGraph* render_graph = nullptr;
+        ScreenshotRequest* screenshot_request = nullptr;
+        const uint32_t* render_width = nullptr;
+        const uint32_t* render_height = nullptr;
         agent_control::CommandRegistry* agent_registry = nullptr;
         bool* quit_flag = nullptr;
         const uint64_t* frame_index = nullptr;
@@ -50,10 +73,29 @@ public:
     [[nodiscard]] const platform::InputState& input() const noexcept { return *refs_.input; }
     [[nodiscard]] platform::InputMap& input_map() noexcept { return *refs_.input_map; }
     [[nodiscard]] const platform::InputMap& input_map() const noexcept { return *refs_.input_map; }
+    [[nodiscard]] platform::Window* window() noexcept { return refs_.window; }
     [[nodiscard]] core::JobSystem& jobs() noexcept { return *refs_.jobs; }
     [[nodiscard]] core::Logger& logger() noexcept { return *refs_.logger; }
     [[nodiscard]] core::LinearArena& frame_arena() noexcept { return *refs_.frame_arena; }
     [[nodiscard]] const core::ITimeSource& clock() const noexcept { return *refs_.clock; }
+
+    // Nullable GPU services: non-null when AppConfig::enable_gpu is true.
+    [[nodiscard]] rhi::IDevice* rhi() noexcept { return refs_.rhi; }
+    [[nodiscard]] shader::ShaderCompiler* shader_compiler() noexcept {
+        return refs_.shader_compiler;
+    }
+    [[nodiscard]] render::RenderGraph* render_graph() noexcept { return refs_.render_graph; }
+    [[nodiscard]] const ScreenshotRequest* pending_screenshot() const noexcept {
+        return (refs_.screenshot_request && refs_.screenshot_request->active())
+                   ? refs_.screenshot_request
+                   : nullptr;
+    }
+    [[nodiscard]] uint32_t render_width() const noexcept {
+        return refs_.render_width ? *refs_.render_width : 0U;
+    }
+    [[nodiscard]] uint32_t render_height() const noexcept {
+        return refs_.render_height ? *refs_.render_height : 0U;
+    }
 
     // Nullable: returns nullptr when ASTRAL_ENABLE_AGENT_CONTROL is OFF (Shipping builds).
     [[nodiscard]] agent_control::CommandRegistry* agent_registry() noexcept {
@@ -92,6 +134,14 @@ public:
     virtual void on_update(EngineServices& services, double dt) {
         (void)services;
         (void)dt;
+    }
+    // Optional GPU render hook invoked when AppConfig::enable_gpu is true.
+    // `backbuffer` is valid in windowed mode (swapchain image) and invalid in headless mode.
+    virtual void on_render(EngineServices& services, render::RenderGraph& graph,
+                           rhi::TextureHandle backbuffer) {
+        (void)services;
+        (void)graph;
+        (void)backbuffer;
     }
     virtual void on_shutdown(EngineServices& services) { (void)services; }
 };
