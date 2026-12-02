@@ -1,0 +1,42 @@
+# Build directories
+/build/
+/build-*/
+/out/
+/dist/
+/cmake-build-*/
+
+# CMake & Compiler artifacts
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+CTestTestfile.cmake
+Testing/
+compile_commands.json
+*.obj
+*.o
+*.pdb
+*.ilk
+*.idb
+*.lib
+*.a
+*.dll
+*.so
+*.dylib
+*.exe
+
+# Caches & cooked outputs
+/.cache/
+/.astral_cache/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# IDE & OS files
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+.DS_Store
+Thumbs.db

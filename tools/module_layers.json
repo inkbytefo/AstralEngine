@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "editor_modules": ["editor_core", "editor"],
+  "modules": {
+    "core": {
+      "layer": 0,
+      "deps": []
+    },
+    "platform": {
+      "layer": 1,
+      "deps": ["core"]
+    },
+    "rhi": {
+      "layer": 1,
+      "deps": ["core"]
+    },
+    "shader": {
+      "layer": 1,
+      "deps": ["core"]
+    },
+    "world": {
+      "layer": 1,
+      "deps": ["core"]
+    },
+    "assets": {
+      "layer": 1,
+      "deps": ["core"]
+    },
+    "physics": {
+      "layer": 1,
+      "deps": ["core"]
+    },
+    "audio": {
+      "layer": 1,
+      "deps": ["core"]
+    },
+    "render": {
+      "layer": 2,
+      "deps": ["core", "rhi", "shader"]
+    },
+    "script": {
+      "layer": 2,
+      "deps": ["core", "world"]
+    },
+    "agent_control": {
+      "layer": 2,
+      "deps": ["core", "world"]
+    },
+    "editor_core": {
+      "layer": 3,
+      "deps": ["core", "world", "assets", "agent_control"]
+    },
+    "app": {
+      "layer": 3,
+      "deps": [
+        "core",
+        "platform",
+        "rhi",
+        "shader",
+        "world",
+        "assets",
+        "physics",
+        "audio",
+        "render",
+        "script",
+        "agent_control"
+      ]
+    },
+    "editor": {
+      "layer": 4,
+      "deps": [
+        "core",
+        "platform",
+        "rhi",
+        "world",
+        "assets",
+        "render",
+        "agent_control",
+        "app",
+        "editor_core"
+      ]
+    }
+  }
+}

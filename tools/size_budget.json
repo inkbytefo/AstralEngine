@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "max_file_loc": 600,
+  "max_function_loc": 80,
+  "max_struct_members": 25,
+  "exceptions": {}
+}
