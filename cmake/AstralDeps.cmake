@@ -10,23 +10,46 @@ include(FetchContent)
 set(ASTRAL_DEPS_SRC_CACHE "${CMAKE_SOURCE_DIR}/.cache/deps" CACHE PATH "Shared third-party source cache")
 
 function(_astral_declare_cached_git name repo tag)
+    set(_sentinel "CMakeLists.txt")
+    if(ARGC GREATER 3)
+        set(_sentinel "${ARGV3}")
+    endif()
     string(TOLOWER "${name}" _name_lower)
     set(_src_dir "${ASTRAL_DEPS_SRC_CACHE}/${_name_lower}-src")
     set(_bin_dir "${CMAKE_BINARY_DIR}/_deps/${_name_lower}-build")
     set(_stamp "${_src_dir}/.astral_fetch_tag")
 
     set(_use_local FALSE)
-    if(EXISTS "${_src_dir}/CMakeLists.txt")
+    if(EXISTS "${_src_dir}/${_sentinel}")
         if(EXISTS "${_stamp}")
             file(READ "${_stamp}" _cached_tag)
             string(STRIP "${_cached_tag}" _cached_tag)
             if(_cached_tag STREQUAL "${tag}")
                 set(_use_local TRUE)
             endif()
-        else()
-            # Existing valid checkout without stamp: write stamp once if repo matches cleanly.
-            set(_use_local TRUE)
-            file(WRITE "${_stamp}" "${tag}\n")
+        endif()
+        if(NOT _use_local AND EXISTS "${_src_dir}/.git")
+            find_package(Git QUIET)
+            if(GIT_FOUND)
+                execute_process(
+                    COMMAND "${GIT_EXECUTABLE}" -C "${_src_dir}" rev-parse HEAD
+                    OUTPUT_VARIABLE _head_sha
+                    OUTPUT_STRIP_TRAILING_WHITESPACE
+                    ERROR_QUIET
+                    RESULT_VARIABLE _head_rc
+                )
+                execute_process(
+                    COMMAND "${GIT_EXECUTABLE}" -C "${_src_dir}" rev-parse "${tag}^{commit}"
+                    OUTPUT_VARIABLE _tag_sha
+                    OUTPUT_STRIP_TRAILING_WHITESPACE
+                    ERROR_QUIET
+                    RESULT_VARIABLE _tag_rc
+                )
+                if(_head_rc EQUAL 0 AND _tag_rc EQUAL 0 AND _head_sha STREQUAL _tag_sha)
+                    set(_use_local TRUE)
+                    file(WRITE "${_stamp}" "${tag}\n")
+                endif()
+            endif()
         endif()
     endif()
 
@@ -38,15 +61,27 @@ function(_astral_declare_cached_git name repo tag)
             SYSTEM
         )
     else()
-        FetchContent_Declare(
-            ${name}
-            GIT_REPOSITORY "${repo}"
-            GIT_TAG "${tag}"
-            GIT_SHALLOW TRUE
-            SOURCE_DIR "${_src_dir}"
-            BINARY_DIR "${_bin_dir}"
-            SYSTEM
-        )
+        string(REGEX MATCH "^[0-9a-fA-F]{40}$" _is_commit_sha "${tag}")
+        if(_is_commit_sha)
+            FetchContent_Declare(
+                ${name}
+                GIT_REPOSITORY "${repo}"
+                GIT_TAG "${tag}"
+                SOURCE_DIR "${_src_dir}"
+                BINARY_DIR "${_bin_dir}"
+                SYSTEM
+            )
+        else()
+            FetchContent_Declare(
+                ${name}
+                GIT_REPOSITORY "${repo}"
+                GIT_TAG "${tag}"
+                GIT_SHALLOW TRUE
+                SOURCE_DIR "${_src_dir}"
+                BINARY_DIR "${_bin_dir}"
+                SYSTEM
+            )
+        endif()
     endif()
 endfunction()
 
@@ -105,4 +140,38 @@ function(astral_fetch_vma)
         file(WRITE "${ASTRAL_DEPS_SRC_CACHE}/vulkanmemoryallocator-src/.astral_fetch_tag"
             "${_vma_tag}\n")
     endif()
+endfunction()
+
+function(astral_fetch_cgltf)
+    if(TARGET cgltf_headers)
+        return()
+    endif()
+    set(_cgltf_tag "v1.14")
+    _astral_declare_cached_git(cgltf "https://github.com/jkuhlmann/cgltf.git" "${_cgltf_tag}" "cgltf.h")
+    FetchContent_GetProperties(cgltf)
+    if(NOT cgltf_POPULATED)
+        FetchContent_MakeAvailable(cgltf)
+    endif()
+    if(EXISTS "${ASTRAL_DEPS_SRC_CACHE}/cgltf-src/cgltf.h")
+        file(WRITE "${ASTRAL_DEPS_SRC_CACHE}/cgltf-src/.astral_fetch_tag" "${_cgltf_tag}\n")
+    endif()
+    add_library(cgltf_headers INTERFACE)
+    target_include_directories(cgltf_headers SYSTEM INTERFACE "${ASTRAL_DEPS_SRC_CACHE}/cgltf-src")
+endfunction()
+
+function(astral_fetch_stb)
+    if(TARGET stb_headers)
+        return()
+    endif()
+    set(_stb_tag "6b5799bae8a1fe3792691ef4b72ae26434c3e799")
+    _astral_declare_cached_git(stb "https://github.com/nothings/stb.git" "${_stb_tag}" "stb_image.h")
+    FetchContent_GetProperties(stb)
+    if(NOT stb_POPULATED)
+        FetchContent_MakeAvailable(stb)
+    endif()
+    if(EXISTS "${ASTRAL_DEPS_SRC_CACHE}/stb-src/stb_image.h")
+        file(WRITE "${ASTRAL_DEPS_SRC_CACHE}/stb-src/.astral_fetch_tag" "${_stb_tag}\n")
+    endif()
+    add_library(stb_headers INTERFACE)
+    target_include_directories(stb_headers SYSTEM INTERFACE "${ASTRAL_DEPS_SRC_CACHE}/stb-src")
 endfunction()
