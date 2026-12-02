@@ -13,6 +13,8 @@ add_subdirectory(modules/core)
 add_subdirectory(modules/platform)
 add_subdirectory(modules/world)
 add_subdirectory(modules/agent_control)
+add_subdirectory(modules/app)
+add_subdirectory(examples/phase1_sandbox)
 
 # Export module dependency graph before registering guardrails.
 astral_write_module_graph()

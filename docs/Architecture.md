@@ -1,6 +1,6 @@
 # AstralEngine v4 — System Architecture
 
-**Status:** Phase 0 Architecture Baseline (pre-implementation; awaiting human approval)  
+**Status:** Phase 1 Complete (`core`, `platform`, `world`, `agent_control`, `app`, `phase1_sandbox`) — Phase 2 Next (`rhi`, `shader`, `render`)  
 **Target Standard:** C++20 + CMake 3.25+ · Windows (primary), Linux, macOS  
 **Decisions:** [ADR Index](decisions/README.md) (`ADR-001`–`ADR-015`)
 
@@ -182,9 +182,9 @@ flowchart LR
 
 ## 6. Phased Delivery Plan
 
-1. **Phase 0 (Current):** Architecture, ADRs `001`–`015`, `Architecture.md`, `AGENTS.md`, `.clang-format`, verified CTest guardrails, repo skills. *(Zero engine code; stops for human approval.)*
-2. **Phase 1 — Foundation & Agent Loop:** `core`, `platform` (SDL3), `world` (ECS), `agent_control` (MCP/JSON-RPC), minimal `app` + headless/windowed sandbox demo.
-3. **Phase 2 — GPU & FrameGraph Core:** `rhi` (Vulkan 1.3 + Null + Async Transfer), `shader` (Slang → SPIR-V), `render` (SSA `RenderGraph` + readback) + headless GPU validation & golden cube tests.
+1. **Phase 0 (Completed):** Architecture, ADRs `001`–`015`, `Architecture.md`, `AGENTS.md`, `.clang-format`, verified CTest guardrails, repo skills.
+2. **Phase 1 (Completed) — Foundation & Agent Loop:** `core`, `platform` (SDL3), `world` (ECS), `agent_control` (MCP/JSON-RPC), minimal `app` + `examples/phase1_sandbox` headless/windowed demo (13/13 CTest suites passing in Debug & Release, zero warnings).
+3. **Phase 2 (Next) — GPU & FrameGraph Core:** `rhi` (Vulkan 1.3 + Null + Async Transfer), `shader` (Slang → SPIR-V), `render` (SSA `RenderGraph` + readback) + headless GPU validation & golden cube tests.
 4. **Phase 3 — Assets & Photoreal PBR:** `assets` (glTF 2.0, HDRI, `.apak`, ref-counted unload) + Clustered Forward+ PBR, IBL, Soft Shadows, GTAO, Clearcoat, HDR/AgX + **Cornell Box Showcase**.
 5. **Phase 4 — Physics, Audio & Scripting:** `physics` (Jolt + CCD + constraints + FTI), `audio` (`miniaudio` + buses + synth), `script` (Luau + `.d.luau` + `FeatureSet`) + **All-Features Integration Scene**.
 6. **Phase 5 — Editor & Standalone Export:** GPU-free `editor_core` (undo/redo, `InspectorDom`, PiE), isolated ImGui `editor`, `astral-cook` + `astral-pack` standalone exporter.

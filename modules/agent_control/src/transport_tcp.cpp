@@ -434,6 +434,13 @@ void TcpTransport::accept_loop() {
             configure_client_socket(client, 500U);
             send_http_response(client, 503, "Service Unavailable",
                                R"({"error":"Max concurrent clients reached"})");
+#ifdef _WIN32
+            ::shutdown(client, SD_SEND);
+            char drain[256];
+            while (poll_readable(client, 20) && ::recv(client, drain, sizeof(drain), 0) > 0) {}
+#else
+            ::shutdown(client, SHUT_WR);
+#endif
             close_native_socket(client);
             continue;
         }

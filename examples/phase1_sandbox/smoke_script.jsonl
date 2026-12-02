@@ -1,0 +1,10 @@
+{"jsonrpc":"2.0","id":1,"method":"engine.info"}
+{"jsonrpc":"2.0","id":2,"method":"world.list_entities"}
+{"jsonrpc":"2.0","id":3,"method":"input.inject_action","params":{"action":"move_right","value":1.0,"pressed":true}}
+{"jsonrpc":"2.0","id":4,"method":"input.inject_key","params":{"key":"Space","pressed":true}}
+{"jsonrpc":"2.0","id":5,"method":"engine.step","params":{"frames":20,"fixed_dt":0.05}}
+{"jsonrpc":"2.0","id":6,"method":"world.query","params":{"with":["SandboxMover"],"include_data":true}}
+{"jsonrpc":"2.0","id":7,"method":"world.spawn","params":{"name":"spawned_by_agent","components":{"SandboxMover":{"speed":25.0,"jumps":3}}}}
+{"jsonrpc":"2.0","id":8,"method":"engine.status"}
+{"jsonrpc":"2.0","id":9,"method":"input.clear"}
+{"jsonrpc":"2.0","id":10,"method":"engine.quit"}
