@@ -11,6 +11,7 @@ include(cmake/AstralTest.cmake)
 
 add_subdirectory(modules/core)
 add_subdirectory(modules/platform)
+add_subdirectory(modules/rhi)
 add_subdirectory(modules/world)
 add_subdirectory(modules/agent_control)
 add_subdirectory(modules/app)
