@@ -11,6 +11,7 @@ include(cmake/AstralTest.cmake)
 
 add_subdirectory(modules/core)
 add_subdirectory(modules/platform)
+add_subdirectory(modules/world)
 
 # Export module dependency graph before registering guardrails.
 astral_write_module_graph()
