@@ -1,8 +1,15 @@
 cmake_minimum_required(VERSION 3.25)
 
-# Phase 0 (Architecture & Guardrails): zero C++ engine code yet.
-# Phase 1 will add `CXX` to LANGUAGES and include modules/.
-project(AstralEngine VERSION 4.0.0 LANGUAGES NONE)
+project(AstralEngine VERSION 4.0.0 LANGUAGES CXX)
+
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 include(CTest)
+include(cmake/AstralModule.cmake)
+include(cmake/AstralTest.cmake)
+
+add_subdirectory(modules/core)
+
+# Export module dependency graph before registering guardrails.
+astral_write_module_graph()
 include(cmake/AstralGuardrails.cmake)
