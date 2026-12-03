@@ -76,12 +76,16 @@ VKAPI_ATTR VkBool32 VKAPI_CALL debug_messenger_cb(VkDebugUtilsMessageSeverityFla
         VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES);
     auto f12 = vk_init<VkPhysicalDeviceVulkan12Features>(
         VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES);
+    auto f11 = vk_init<VkPhysicalDeviceVulkan11Features>(
+        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES);
+    f11.pNext = &f12;
     f12.pNext = &f13;
     auto f2 = vk_init<VkPhysicalDeviceFeatures2>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2);
-    f2.pNext = &f12;
+    f2.pNext = &f11;
     vkGetPhysicalDeviceFeatures2(gpu, &f2);
 
     return f13.dynamicRendering == VK_TRUE && f13.synchronization2 == VK_TRUE &&
+           f13.shaderDemoteToHelperInvocation == VK_TRUE && f11.shaderDrawParameters == VK_TRUE &&
            f12.timelineSemaphore == VK_TRUE && f12.bufferDeviceAddress == VK_TRUE &&
            f12.descriptorIndexing == VK_TRUE && f12.runtimeDescriptorArray == VK_TRUE &&
            f12.descriptorBindingPartiallyBound == VK_TRUE &&
@@ -323,6 +327,7 @@ core::Result<void> VulkanDevice::create_logical_device(const DeviceDesc& desc) {
         VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES);
     f13.dynamicRendering = VK_TRUE;
     f13.synchronization2 = VK_TRUE;
+    f13.shaderDemoteToHelperInvocation = VK_TRUE;
 
     auto f12 = vk_init<VkPhysicalDeviceVulkan12Features>(
         VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES);
@@ -339,8 +344,13 @@ core::Result<void> VulkanDevice::create_logical_device(const DeviceDesc& desc) {
     f12.shaderStorageImageArrayNonUniformIndexing = VK_TRUE;
     f12.shaderStorageBufferArrayNonUniformIndexing = VK_TRUE;
 
+    auto f11 = vk_init<VkPhysicalDeviceVulkan11Features>(
+        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES);
+    f11.pNext = &f12;
+    f11.shaderDrawParameters = VK_TRUE;
+
     auto f2 = vk_init<VkPhysicalDeviceFeatures2>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2);
-    f2.pNext = &f12;
+    f2.pNext = &f11;
     f2.features.samplerAnisotropy = VK_TRUE;
 
     std::vector<const char*> dev_exts;

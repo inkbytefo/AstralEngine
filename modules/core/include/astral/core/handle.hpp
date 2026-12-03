@@ -163,6 +163,16 @@ public:
         }
     }
 
+    template <typename Fn>
+    void for_each(Fn&& fn) const {
+        for (uint32_t i = 0; i < next_index_; ++i) {
+            const Slot& s = slot_at(i);
+            if (s.value.has_value()) {
+                fn(Handle<Tag>{i, s.generation}, *s.value);
+            }
+        }
+    }
+
     [[nodiscard]] uint32_t size() const noexcept { return live_count_; }
     [[nodiscard]] bool empty() const noexcept { return live_count_ == 0U; }
 

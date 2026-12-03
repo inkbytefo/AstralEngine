@@ -247,6 +247,7 @@ ASTRAL_TEST(render_graph_cross_frame_pool_capture_and_ssa_validation) {
     rg.request_capture("MissingPass", depth_rt, "x.png");
     ASTRAL_CHECK(!rg.compile().ok());
 
+    // D32Sfloat depth capture is supported; compressed BC7Unorm is rejected.
     rg.reset();
     rg.add_pass(
         "DepthPass", rhi::QueueType::Graphics,
@@ -259,6 +260,21 @@ ASTRAL_TEST(render_graph_cross_frame_pool_capture_and_ssa_validation) {
         },
         [](rhi::ICommandList&, const RGPassResources&) {});
     rg.request_capture("DepthPass", depth_rt, "x.png");
+    ASTRAL_CHECK(rg.compile().ok());
+
+    rg.reset();
+    RGTextureHandle bc7_rt{};
+    rg.add_pass(
+        "CompressedPass", rhi::QueueType::Graphics,
+        [&](RGPassBuilder& b) {
+            rhi::TextureDesc d = col;
+            d.format = rhi::Format::BC7Unorm;
+            d.usage = rhi::TextureUsage::Sampled;
+            bc7_rt = b.write(b.create_texture(d), RGResourceUsage::TransferDst);
+            b.mark_side_effect();
+        },
+        [](rhi::ICommandList&, const RGPassResources&) {});
+    rg.request_capture("CompressedPass", bc7_rt, "x.png");
     ASTRAL_CHECK(!rg.compile().ok());
 
     // B3: Superseded SSA version read rejected at compile().

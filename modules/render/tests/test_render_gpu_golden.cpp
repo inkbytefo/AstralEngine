@@ -181,8 +181,9 @@ ASTRAL_TEST(render_gpu_slang_lit_cube_render_graph_and_golden_capture) {
     pdesc.depth_write = true;
     pdesc.depth_compare = rhi::CompareOp::Greater; // Reverse-Z
     pdesc.cull_mode = rhi::CullMode::Back;
-    // perspective_reverse_z_rh flips Y for Vulkan NDC, which flips CCW world triangles to CW.
-    pdesc.front_face = rhi::FrontFace::Clockwise;
+    // perspective_reverse_z_rh flips Y for Vulkan NDC (+Y up -> top of framebuffer),
+    // preserving CCW winding visually on screen with positive VkViewport height.
+    pdesc.front_face = rhi::FrontFace::CounterClockwise;
     pdesc.push_constant_size = sizeof(CompactCubePush);
     pdesc.debug_name = "LitCubePipeline";
     auto pipe = dev.create_graphics_pipeline(pdesc);

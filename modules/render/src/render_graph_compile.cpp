@@ -22,9 +22,11 @@ struct PhysicalBufState {
     bool dirty_write = false;
 };
 
-[[nodiscard]] bool is_capturable_rgba8(rhi::Format fmt) noexcept {
+[[nodiscard]] bool is_capturable_format(rhi::Format fmt) noexcept {
     return fmt == rhi::Format::RGBA8Unorm || fmt == rhi::Format::RGBA8Srgb ||
-           fmt == rhi::Format::BGRA8Unorm || fmt == rhi::Format::BGRA8Srgb;
+           fmt == rhi::Format::BGRA8Unorm || fmt == rhi::Format::BGRA8Srgb ||
+           fmt == rhi::Format::RGBA16Sfloat || fmt == rhi::Format::R32Sfloat ||
+           fmt == rhi::Format::D32Sfloat;
 }
 
 [[nodiscard]] core::Result<void> validate_and_mark_captures(RGCompiledData& data,
@@ -52,9 +54,9 @@ struct PhysicalBufState {
                                      "Invalid capture texture handle");
         }
         auto& vt = data.textures[cap.texture.id];
-        if (!is_capturable_rgba8(vt.desc.format)) {
+        if (!is_capturable_format(vt.desc.format)) {
             return core::Error::make(core::ErrorCode::Unsupported,
-                                     "Capture requires RGBA8/BGRA8 color texture format");
+                                     "Capture requires RGBA8/BGRA8/RGBA16F/R32F/D32F format");
         }
         if (vt.imported && !rhi::has_flag(vt.desc.usage, rhi::TextureUsage::TransferSrc)) {
             return core::Error::make(

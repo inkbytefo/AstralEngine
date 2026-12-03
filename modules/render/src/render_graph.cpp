@@ -204,6 +204,71 @@ core::Result<void> RenderGraph::compile() {
 
 namespace {
 
+[[nodiscard]] float half_to_float(uint16_t h) noexcept {
+    const uint32_t sign = (static_cast<uint32_t>(h) & 0x8000U) << 16U;
+    uint32_t exp = (h >> 10U) & 0x1FU;
+    uint32_t mant = h & 0x3FFU;
+    uint32_t bits = 0U;
+    if (exp == 0U) {
+        if (mant != 0U) {
+            exp = 113U;
+            while ((mant & 0x400U) == 0U) {
+                mant <<= 1U;
+                --exp;
+            }
+            mant &= 0x3FFU;
+            bits = sign | (exp << 23U) | (mant << 13U);
+        } else {
+            bits = sign;
+        }
+    } else if (exp == 31U) {
+        bits = sign | 0x7F800000U | (mant << 13U);
+    } else {
+        bits = sign | ((exp + 112U) << 23U) | (mant << 13U);
+    }
+    float out = 0.0f;
+    std::memcpy(&out, &bits, sizeof(out));
+    return out;
+}
+
+[[nodiscard]] uint8_t float_to_u8_clamped(float v) noexcept {
+    const float c = v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
+    return static_cast<uint8_t>(c * 255.0f + 0.5f);
+}
+
+void unpack_capture_pixels(rhi::Format fmt, const uint8_t* ptr, size_t pixel_count,
+                           std::vector<uint8_t>& dst) {
+    if (fmt == rhi::Format::BGRA8Unorm || fmt == rhi::Format::BGRA8Srgb) {
+        for (size_t i = 0U; i < pixel_count; ++i) {
+            dst[i * 4U + 0U] = ptr[i * 4U + 2U];
+            dst[i * 4U + 1U] = ptr[i * 4U + 1U];
+            dst[i * 4U + 2U] = ptr[i * 4U + 0U];
+            dst[i * 4U + 3U] = ptr[i * 4U + 3U];
+        }
+    } else if (fmt == rhi::Format::RGBA16Sfloat) {
+        for (size_t i = 0U; i < pixel_count; ++i) {
+            uint16_t h[4]{};
+            std::memcpy(h, ptr + i * 8U, sizeof(h));
+            dst[i * 4U + 0U] = float_to_u8_clamped(half_to_float(h[0]));
+            dst[i * 4U + 1U] = float_to_u8_clamped(half_to_float(h[1]));
+            dst[i * 4U + 2U] = float_to_u8_clamped(half_to_float(h[2]));
+            dst[i * 4U + 3U] = 255U;
+        }
+    } else if (fmt == rhi::Format::D32Sfloat || fmt == rhi::Format::R32Sfloat) {
+        for (size_t i = 0U; i < pixel_count; ++i) {
+            float f = 0.0f;
+            std::memcpy(&f, ptr + i * 4U, sizeof(f));
+            const uint8_t g = float_to_u8_clamped(f);
+            dst[i * 4U + 0U] = g;
+            dst[i * 4U + 1U] = g;
+            dst[i * 4U + 2U] = g;
+            dst[i * 4U + 3U] = 255U;
+        }
+    } else {
+        std::memcpy(dst.data(), ptr, dst.size());
+    }
+}
+
 [[nodiscard]] core::Result<void> emit_pass_captures(rhi::IDevice& device, rhi::ICommandList& cmd,
                                                     detail::RGCompiledData& data, uint32_t pi) {
     for (auto& cap : data.captures) {
@@ -215,8 +280,9 @@ namespace {
             return core::Error::make(core::ErrorCode::InvalidArgument,
                                      "Capture texture handle has no physical allocation");
         }
+        const uint32_t bpp = std::max(rhi::format_bytes_per_pixel(vt.desc.format), 4U);
         rhi::BufferDesc rb_desc{};
-        rb_desc.size = static_cast<uint64_t>(vt.desc.width) * vt.desc.height * 4U;
+        rb_desc.size = static_cast<uint64_t>(vt.desc.width) * vt.desc.height * bpp;
         rb_desc.usage = rhi::BufferUsage::TransferDst;
         rb_desc.memory = rhi::MemoryUsage::GpuToCpu;
         rb_desc.debug_name = "RGCaptureReadback";
@@ -356,16 +422,7 @@ core::Result<void> RenderGraph::finalize_frame(bool resolve_timestamps) {
         img.height = cap.height;
         const size_t pixel_count = static_cast<size_t>(cap.width) * cap.height;
         img.pixels.resize(pixel_count * 4U);
-        if (cap.format == rhi::Format::BGRA8Unorm || cap.format == rhi::Format::BGRA8Srgb) {
-            for (size_t i = 0U; i < pixel_count; ++i) {
-                img.pixels[i * 4U + 0U] = ptr[i * 4U + 2U];
-                img.pixels[i * 4U + 1U] = ptr[i * 4U + 1U];
-                img.pixels[i * 4U + 2U] = ptr[i * 4U + 0U];
-                img.pixels[i * 4U + 3U] = ptr[i * 4U + 3U];
-            }
-        } else {
-            std::memcpy(img.pixels.data(), ptr, img.pixels.size());
-        }
+        unpack_capture_pixels(cap.format, ptr, pixel_count, img.pixels);
         if (auto w = write_png(cap.output_png_path, img); !w) {
             return w.error();
         }

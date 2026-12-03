@@ -352,6 +352,7 @@ struct DepthAttachmentDesc {
     StoreOp store_op = StoreOp::Store;
     float clear_depth = 0.0f; // Reverse-Z far = 0.0
     uint32_t clear_stencil = 0U;
+    bool read_only = false;
 };
 
 struct RenderingInfo {

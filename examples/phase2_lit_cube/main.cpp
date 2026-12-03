@@ -160,7 +160,7 @@ public:
         pd.depth_write = true;
         pd.depth_compare = rhi::CompareOp::Greater;
         pd.cull_mode = rhi::CullMode::Back;
-        pd.front_face = rhi::FrontFace::Clockwise;
+        pd.front_face = rhi::FrontFace::CounterClockwise;
         pd.push_constant_size = sizeof(CubePush);
         if (auto p = dev->create_graphics_pipeline(pd); p.ok()) {
             pipeline_ = p.value();

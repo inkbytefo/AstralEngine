@@ -144,7 +144,9 @@ void VulkanCommandList::begin_rendering(const RenderingInfo& info) {
     if (info.depth_attachment.texture.is_valid()) {
         if (const auto dtex = lookup_->find_texture(info.depth_attachment.texture)) {
             depth_att.imageView = dtex->view;
-            depth_att.imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+            depth_att.imageLayout = info.depth_attachment.read_only
+                                        ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL
+                                        : VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
             depth_att.loadOp = to_vk_load_op(info.depth_attachment.load_op);
             depth_att.storeOp = to_vk_store_op(info.depth_attachment.store_op);
             depth_att.clearValue.depthStencil.depth = info.depth_attachment.clear_depth;
@@ -178,9 +180,9 @@ void VulkanCommandList::set_viewport(const Viewport& viewport) {
     }
     VkViewport vp{};
     vp.x = viewport.x;
-    vp.y = viewport.y + viewport.height;
+    vp.y = viewport.y;
     vp.width = viewport.width;
-    vp.height = -viewport.height;
+    vp.height = viewport.height;
     vp.minDepth = viewport.min_depth;
     vp.maxDepth = viewport.max_depth;
     vkCmdSetViewport(cmd_, 0U, 1U, &vp);
