@@ -1,4 +1,10 @@
-# AstralEngine
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/astral-engine-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/brand/astral-engine-light.svg">
+    <img alt="Astral Engine" src="docs/brand/astral-engine-light.svg" width="440">
+  </picture>
+</h1>
 
 A modular C++20 game engine built as a set of libraries, with an App layer on top for writing games.
 
