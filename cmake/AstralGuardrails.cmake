@@ -42,6 +42,13 @@ add_test(
 )
 
 add_test(
+    NAME guardrail_features
+    COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_SOURCE_DIR}/tools/check_features.py"
+        --root "${CMAKE_SOURCE_DIR}"
+)
+
+add_test(
     NAME guardrail_self_tests
     COMMAND "${Python3_EXECUTABLE}"
         -m unittest discover -s "${CMAKE_SOURCE_DIR}/tools/tests" -p "test_*.py" -v
@@ -53,6 +60,7 @@ set_tests_properties(
     guardrail_public_headers
     guardrail_editor_isolation
     guardrail_docs
+    guardrail_features
     guardrail_self_tests
     PROPERTIES LABELS "guardrail"
 )

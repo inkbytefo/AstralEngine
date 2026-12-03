@@ -259,3 +259,54 @@ function(astral_fetch_miniaudio)
     add_library(miniaudio_headers INTERFACE)
     target_include_directories(miniaudio_headers SYSTEM INTERFACE "${_src_dir}")
 endfunction()
+
+function(astral_fetch_luau)
+    if(TARGET Luau.VM)
+        return()
+    endif()
+    set(LUAU_BUILD_CLI OFF CACHE BOOL "" FORCE)
+    set(LUAU_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+    set(LUAU_BUILD_WEB OFF CACHE BOOL "" FORCE)
+    set(LUAU_WERROR OFF CACHE BOOL "" FORCE)
+    set(LUAU_EXTERN_C OFF CACHE BOOL "" FORCE)
+
+    set(_luau_tag "0.748")
+    set(_src_dir "${ASTRAL_DEPS_SRC_CACHE}/luau-src")
+    set(_bin_dir "${CMAKE_BINARY_DIR}/_deps/luau-build")
+    set(_stamp "${_src_dir}/.astral_fetch_tag")
+    set(_use_local FALSE)
+    if(EXISTS "${_src_dir}/CMakeLists.txt" AND EXISTS "${_stamp}")
+        file(READ "${_stamp}" _cached_tag)
+        string(STRIP "${_cached_tag}" _cached_tag)
+        if(_cached_tag STREQUAL "${_luau_tag}")
+            set(_use_local TRUE)
+        endif()
+    endif()
+    if(_use_local)
+        FetchContent_Declare(Luau SOURCE_DIR "${_src_dir}" BINARY_DIR "${_bin_dir}"
+            SYSTEM EXCLUDE_FROM_ALL)
+    else()
+        FetchContent_Declare(Luau
+            GIT_REPOSITORY "https://github.com/luau-lang/luau.git"
+            GIT_TAG "${_luau_tag}"
+            GIT_SHALLOW TRUE
+            SOURCE_DIR "${_src_dir}"
+            BINARY_DIR "${_bin_dir}"
+            SYSTEM EXCLUDE_FROM_ALL)
+    endif()
+    FetchContent_MakeAvailable(Luau)
+    if(EXISTS "${_src_dir}/CMakeLists.txt")
+        file(WRITE "${_stamp}" "${_luau_tag}\n")
+    endif()
+    # Silence third-party compiler warnings on Luau targets so AstralEngine keeps strict -Werror.
+    foreach(_tgt IN ITEMS Luau.Common Luau.Ast Luau.Compiler Luau.VM Luau.Config Luau.Analysis
+                          Luau.CodeGen Luau.Require Luau.EqSat isocline)
+        if(TARGET ${_tgt})
+            if(MSVC)
+                target_compile_options(${_tgt} PRIVATE /W0)
+            else()
+                target_compile_options(${_tgt} PRIVATE -w)
+            endif()
+        endif()
+    endforeach()
+endfunction()
