@@ -254,6 +254,11 @@ public:
         return t ? t->storage_index : kInvalidBindlessIndex;
     }
 
+    std::optional<TextureDesc> texture_desc(TextureHandle handle) const noexcept override {
+        const auto* t = textures_.get(handle);
+        return t ? std::optional<TextureDesc>(t->desc) : std::nullopt;
+    }
+
     core::Result<SamplerHandle> create_sampler(const SamplerDesc& desc) override {
         NullSampler s{desc, samp_indices_.allocate()};
         return samplers_.emplace(std::move(s));

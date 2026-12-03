@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string_view>
 
@@ -33,6 +34,8 @@ public:
     virtual void destroy_texture(TextureHandle handle) = 0;
     [[nodiscard]] virtual uint32_t texture_bindless_index(TextureHandle handle) const noexcept = 0;
     [[nodiscard]] virtual uint32_t texture_storage_index(TextureHandle handle) const noexcept = 0;
+    [[nodiscard]] virtual std::optional<TextureDesc>
+    texture_desc(TextureHandle handle) const noexcept = 0;
 
     [[nodiscard]] virtual core::Result<SamplerHandle> create_sampler(const SamplerDesc& desc) = 0;
     virtual void destroy_sampler(SamplerHandle handle) = 0;
@@ -83,6 +86,8 @@ public:
                                                         bool wait_complete = false) = 0;
     virtual void end_frame() = 0;
     virtual void wait_idle() = 0;
+    // Explicitly tears down GPU device/instance while keeping diagnostic counters readable.
+    virtual void shutdown() noexcept {}
 
     [[nodiscard]] virtual core::Result<void> flush_pipeline_cache(std::string_view cache_path) = 0;
 };

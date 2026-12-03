@@ -190,7 +190,9 @@ core::Result<void> VulkanDevice::create_instance(const DeviceDesc& desc) {
     for (const auto& ext : desc.required_instance_extensions) {
         exts.push_back(ext.c_str());
     }
-    if (desc.enable_validation && has_layer("VK_LAYER_KHRONOS_validation")) {
+    const bool validation_layer_enabled =
+        desc.enable_validation && has_layer("VK_LAYER_KHRONOS_validation");
+    if (validation_layer_enabled) {
         layers.push_back("VK_LAYER_KHRONOS_validation");
     }
     const bool use_debug_utils =
@@ -233,6 +235,7 @@ core::Result<void> VulkanDevice::create_instance(const DeviceDesc& desc) {
     if (use_debug_utils && vkCreateDebugUtilsMessengerEXT) {
         (void)vkCreateDebugUtilsMessengerEXT(vk_.instance, &dbg_ci, nullptr, &vk_.debug_messenger);
     }
+    caps_.validation_active = validation_layer_enabled && (vk_.debug_messenger != VK_NULL_HANDLE);
     return core::Result<void>::success();
 }
 

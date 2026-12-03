@@ -1,13 +1,14 @@
 #include "vulkan/vk_swapchain.hpp"
 
 #include <algorithm>
+#include <optional>
 #include <vector>
 
 namespace astral::rhi::vk {
 
 namespace {
 
-[[nodiscard]] Format from_vk_swapchain_format(VkFormat fmt) noexcept {
+[[nodiscard]] std::optional<Format> from_vk_swapchain_format(VkFormat fmt) noexcept {
     switch (fmt) {
     case VK_FORMAT_B8G8R8A8_SRGB:
         return Format::BGRA8Srgb;
@@ -15,18 +16,28 @@ namespace {
         return Format::BGRA8Unorm;
     case VK_FORMAT_R8G8B8A8_SRGB:
         return Format::RGBA8Srgb;
-    default:
+    case VK_FORMAT_R8G8B8A8_UNORM:
         return Format::RGBA8Unorm;
+    case VK_FORMAT_R16G16B16A16_SFLOAT:
+        return Format::RGBA16Sfloat;
+    default:
+        return std::nullopt;
     }
 }
 
-[[nodiscard]] VkSurfaceFormatKHR choose_surface_format(VkPhysicalDevice phys,
-                                                       VkSurfaceKHR surface) {
+[[nodiscard]] core::Result<VkSurfaceFormatKHR> choose_surface_format(VkPhysicalDevice phys,
+                                                                     VkSurfaceKHR surface) {
     uint32_t fmt_count = 0U;
-    (void)vkGetPhysicalDeviceSurfaceFormatsKHR(phys, surface, &fmt_count, nullptr);
+    VkResult res = vkGetPhysicalDeviceSurfaceFormatsKHR(phys, surface, &fmt_count, nullptr);
+    if (res != VK_SUCCESS) {
+        return make_vk_error(res, "vkGetPhysicalDeviceSurfaceFormatsKHR failed");
+    }
     std::vector<VkSurfaceFormatKHR> formats(fmt_count);
     if (fmt_count > 0U) {
-        (void)vkGetPhysicalDeviceSurfaceFormatsKHR(phys, surface, &fmt_count, formats.data());
+        res = vkGetPhysicalDeviceSurfaceFormatsKHR(phys, surface, &fmt_count, formats.data());
+        if (res != VK_SUCCESS) {
+            return make_vk_error(res, "vkGetPhysicalDeviceSurfaceFormatsKHR failed");
+        }
     }
     for (const auto& f : formats) {
         if ((f.format == VK_FORMAT_B8G8R8A8_SRGB || f.format == VK_FORMAT_R8G8B8A8_SRGB) &&
@@ -34,9 +45,19 @@ namespace {
             return f;
         }
     }
-    return !formats.empty()
-               ? formats[0]
-               : VkSurfaceFormatKHR{VK_FORMAT_B8G8R8A8_SRGB, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR};
+    for (const auto& f : formats) {
+        if (from_vk_swapchain_format(f.format).has_value() &&
+            f.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) {
+            return f;
+        }
+    }
+    for (const auto& f : formats) {
+        if (from_vk_swapchain_format(f.format).has_value()) {
+            return f;
+        }
+    }
+    return core::Error::make(core::ErrorCode::Unsupported,
+                             "No RHI-representable Vulkan swapchain surface format available");
 }
 
 [[nodiscard]] VkPresentModeKHR choose_present_mode(VkPhysicalDevice phys, VkSurfaceKHR surface,
@@ -96,6 +117,45 @@ choose_composite_alpha(VkCompositeAlphaFlagsKHR supported) noexcept {
     return core::Result<void>::success();
 }
 
+[[nodiscard]] core::Result<void>
+populate_swapchain_image_handles(VkDevice device, SwapchainResource& sc, Format rhi_fmt,
+                                 TextureUsage usage,
+                                 core::HandlePool<TextureResource, TextureTag>& textures) {
+    uint32_t actual_count = 0U;
+    (void)vkGetSwapchainImagesKHR(device, sc.swapchain, &actual_count, nullptr);
+    std::vector<VkImage> images(actual_count);
+    (void)vkGetSwapchainImagesKHR(device, sc.swapchain, &actual_count, images.data());
+
+    sc.image_handles.reserve(actual_count);
+    for (VkImage img : images) {
+        auto ivci = vk_init<VkImageViewCreateInfo>(VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO);
+        ivci.image = img;
+        ivci.viewType = VK_IMAGE_VIEW_TYPE_2D;
+        ivci.format = sc.format;
+        ivci.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0U, 1U, 0U, 1U};
+        VkImageView view = VK_NULL_HANDLE;
+        const VkResult res = vkCreateImageView(device, &ivci, nullptr, &view);
+        if (res != VK_SUCCESS) {
+            destroy_swapchain_images(device, sc, textures);
+            return make_vk_error(res, "vkCreateImageView failed for swapchain image");
+        }
+        TextureResource tr{};
+        tr.desc.width = sc.width;
+        tr.desc.height = sc.height;
+        tr.desc.format = rhi_fmt;
+        tr.desc.usage = usage;
+        tr.image = img;
+        tr.view = view;
+        tr.owns_image = false;
+        sc.image_handles.push_back(textures.emplace(std::move(tr)));
+    }
+    if (auto sem_res = create_swapchain_semaphores(device, actual_count, sc); !sem_res) {
+        destroy_swapchain_images(device, sc, textures);
+        return sem_res.error();
+    }
+    return core::Result<void>::success();
+}
+
 } // namespace
 
 core::Result<void>
@@ -111,7 +171,21 @@ create_swapchain_images(VkPhysicalDevice phys, VkDevice device, SwapchainResourc
                                  "Cannot create swapchain for minimized zero-sized surface");
     }
 
-    const VkSurfaceFormatKHR chosen_fmt = choose_surface_format(phys, sc.surface);
+    if ((caps.supportedUsageFlags & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) == 0U) {
+        return core::Error::make(core::ErrorCode::Unsupported,
+                                 "Surface does not support VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT");
+    }
+
+    auto chosen_fmt_res = choose_surface_format(phys, sc.surface);
+    if (!chosen_fmt_res) {
+        return chosen_fmt_res.error();
+    }
+    const VkSurfaceFormatKHR chosen_fmt = chosen_fmt_res.value();
+    const auto rhi_fmt = from_vk_swapchain_format(chosen_fmt.format);
+    if (!rhi_fmt) {
+        return core::Error::make(core::ErrorCode::Unsupported,
+                                 "Chosen swapchain format has no exact RHI Format mapping");
+    }
     VkExtent2D extent = caps.currentExtent;
     if (extent.width == 0xFFFFFFFFU) {
         extent.width = std::clamp(sc.width, caps.minImageExtent.width, caps.maxImageExtent.width);
@@ -135,7 +209,13 @@ create_swapchain_images(VkPhysicalDevice phys, VkDevice device, SwapchainResourc
     sci.imageColorSpace = chosen_fmt.colorSpace;
     sci.imageExtent = extent;
     sci.imageArrayLayers = 1U;
-    sci.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    const bool supports_transfer_dst =
+        (caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_DST_BIT) != 0U;
+    const bool supports_transfer_src =
+        (caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) != 0U;
+    sci.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
+                     (supports_transfer_dst ? VK_IMAGE_USAGE_TRANSFER_DST_BIT : 0U) |
+                     (supports_transfer_src ? VK_IMAGE_USAGE_TRANSFER_SRC_BIT : 0U);
     sci.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
     sci.preTransform = caps.currentTransform;
     sci.compositeAlpha = choose_composite_alpha(caps.supportedCompositeAlpha);
@@ -149,41 +229,11 @@ create_swapchain_images(VkPhysicalDevice phys, VkDevice device, SwapchainResourc
     sc.format = chosen_fmt.format;
     sc.width = extent.width;
     sc.height = extent.height;
-
-    uint32_t actual_count = 0U;
-    (void)vkGetSwapchainImagesKHR(device, sc.swapchain, &actual_count, nullptr);
-    std::vector<VkImage> images(actual_count);
-    (void)vkGetSwapchainImagesKHR(device, sc.swapchain, &actual_count, images.data());
-
-    sc.image_handles.reserve(actual_count);
-    for (VkImage img : images) {
-        auto ivci = vk_init<VkImageViewCreateInfo>(VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO);
-        ivci.image = img;
-        ivci.viewType = VK_IMAGE_VIEW_TYPE_2D;
-        ivci.format = chosen_fmt.format;
-        ivci.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0U, 1U, 0U, 1U};
-        VkImageView view = VK_NULL_HANDLE;
-        res = vkCreateImageView(device, &ivci, nullptr, &view);
-        if (res != VK_SUCCESS) {
-            destroy_swapchain_images(device, sc, textures);
-            return make_vk_error(res, "vkCreateImageView failed for swapchain image");
-        }
-        TextureResource tr{};
-        tr.desc.width = extent.width;
-        tr.desc.height = extent.height;
-        tr.desc.format = from_vk_swapchain_format(chosen_fmt.format);
-        tr.desc.usage = TextureUsage::ColorAttachment | TextureUsage::TransferDst;
-        tr.image = img;
-        tr.view = view;
-        tr.owns_image = false;
-        sc.image_handles.push_back(textures.emplace(std::move(tr)));
-    }
-
-    if (auto sem_res = create_swapchain_semaphores(device, actual_count, sc); !sem_res) {
-        destroy_swapchain_images(device, sc, textures);
-        return sem_res.error();
-    }
-    return core::Result<void>::success();
+    const TextureUsage tr_usage =
+        TextureUsage::ColorAttachment |
+        (supports_transfer_dst ? TextureUsage::TransferDst : TextureUsage::None) |
+        (supports_transfer_src ? TextureUsage::TransferSrc : TextureUsage::None);
+    return populate_swapchain_image_handles(device, sc, *rhi_fmt, tr_usage, textures);
 }
 
 void destroy_swapchain_images(VkDevice device, SwapchainResource& sc,

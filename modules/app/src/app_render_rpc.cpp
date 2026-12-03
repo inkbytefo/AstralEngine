@@ -118,8 +118,12 @@ handle_assert_no_validation(const AppRpcHooks& hooks, const core::JsonValue& par
     if (!params.is_object()) {
         return RpcError::make(RpcErrorCode::kInvalidParams, "'params' must be a JSON object");
     }
-    const uint32_t errs = hooks.rhi ? hooks.rhi->validation_error_count() : 0U;
-    const uint32_t warns = hooks.rhi ? hooks.rhi->validation_warning_count() : 0U;
+    if (!hooks.rhi || !hooks.rhi->capabilities().validation_active) {
+        return RpcError::make(RpcErrorCode::kNotReady,
+                              "Vulkan validation layer or debug messenger is not active");
+    }
+    const uint32_t errs = hooks.rhi->validation_error_count();
+    const uint32_t warns = hooks.rhi->validation_warning_count();
     if (errs > 0U || warns > 0U) {
         return RpcError::make(RpcErrorCode::kInternalError,
                               "Vulkan validation issues detected: errors=" + std::to_string(errs) +
@@ -127,6 +131,7 @@ handle_assert_no_validation(const AppRpcHooks& hooks, const core::JsonValue& par
     }
     core::JsonValue::Object out;
     out.emplace("ok", core::JsonValue(true));
+    out.emplace("validation_active", core::JsonValue(true));
     out.emplace("errors", core::JsonValue(errs));
     out.emplace("warnings", core::JsonValue(warns));
     return core::JsonValue(std::move(out));

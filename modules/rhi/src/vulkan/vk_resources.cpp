@@ -112,6 +112,11 @@ core::Result<BufferHandle> VulkanDevice::create_buffer(const BufferDesc& desc) {
     }
     if (has_flag(desc.usage, BufferUsage::Storage)) {
         res.bindless_index = bindless_.register_storage_buffer(res.buffer, desc.size);
+        if (res.bindless_index == kInvalidBindlessIndex) {
+            vmaDestroyBuffer(vk_.allocator, res.buffer, res.allocation);
+            return core::Error::make(core::ErrorCode::OutOfMemory,
+                                     "Bindless storage buffer descriptor heap exhausted");
+        }
     }
     set_debug_name(vk_.device, VK_OBJECT_TYPE_BUFFER, reinterpret_cast<uint64_t>(res.buffer),
                    desc.debug_name);
@@ -201,9 +206,24 @@ core::Result<TextureHandle> VulkanDevice::create_texture(const TextureDesc& desc
 
     if (has_flag(desc.usage, TextureUsage::Sampled)) {
         res.sampled_index = bindless_.register_sampled_image(res.view);
+        if (res.sampled_index == kInvalidBindlessIndex) {
+            vkDestroyImageView(vk_.device, res.view, nullptr);
+            vmaDestroyImage(vk_.allocator, res.image, res.allocation);
+            return core::Error::make(core::ErrorCode::OutOfMemory,
+                                     "Bindless sampled image descriptor heap exhausted");
+        }
     }
     if (has_flag(desc.usage, TextureUsage::Storage)) {
         res.storage_index = bindless_.register_storage_image(res.view);
+        if (res.storage_index == kInvalidBindlessIndex) {
+            if (res.sampled_index != kInvalidBindlessIndex) {
+                bindless_.free_sampled_image(res.sampled_index);
+            }
+            vkDestroyImageView(vk_.device, res.view, nullptr);
+            vmaDestroyImage(vk_.allocator, res.image, res.allocation);
+            return core::Error::make(core::ErrorCode::OutOfMemory,
+                                     "Bindless storage image descriptor heap exhausted");
+        }
     }
     set_debug_name(vk_.device, VK_OBJECT_TYPE_IMAGE, reinterpret_cast<uint64_t>(res.image),
                    desc.debug_name);
@@ -243,6 +263,12 @@ uint32_t VulkanDevice::texture_storage_index(TextureHandle handle) const noexcep
     return r ? r->storage_index : kInvalidBindlessIndex;
 }
 
+std::optional<TextureDesc> VulkanDevice::texture_desc(TextureHandle handle) const noexcept {
+    std::scoped_lock lock(pools_.mutex);
+    const auto* r = pools_.textures.get(handle);
+    return r ? std::optional<TextureDesc>(r->desc) : std::nullopt;
+}
+
 core::Result<SamplerHandle> VulkanDevice::create_sampler(const SamplerDesc& desc) {
     auto sci = vk_init<VkSamplerCreateInfo>(VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO);
     sci.magFilter = to_vk_filter(desc.mag_filter);
@@ -266,6 +292,11 @@ core::Result<SamplerHandle> VulkanDevice::create_sampler(const SamplerDesc& desc
         return make_vk_error(vr, "vkCreateSampler failed");
     }
     res.bindless_index = bindless_.register_sampler(res.sampler);
+    if (res.bindless_index == kInvalidBindlessIndex) {
+        vkDestroySampler(vk_.device, res.sampler, nullptr);
+        return core::Error::make(core::ErrorCode::OutOfMemory,
+                                 "Bindless sampler descriptor heap exhausted");
+    }
     set_debug_name(vk_.device, VK_OBJECT_TYPE_SAMPLER, reinterpret_cast<uint64_t>(res.sampler),
                    desc.debug_name);
 

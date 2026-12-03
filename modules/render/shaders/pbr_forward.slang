@@ -164,10 +164,13 @@ float4 fs_pbr(VsOut input, bool is_front_face : SV_IsFrontFace) : SV_Target {
             float d2 = max(dot(to_l, to_l), 1e-4);
             float d = sqrt(d2);
             l = to_l / d;
-            float range = max(light.dir_range.w, 0.01);
-            float r2 = d2 / (range * range);
-            float win = saturate(1.0 - r2 * r2);
-            atten = (win * win) / d2;
+            atten = 1.0 / d2;
+            if (light.dir_range.w > 0.0) {
+                float range = max(light.dir_range.w, 0.01);
+                float r2 = d2 / (range * range);
+                float win = saturate(1.0 - r2 * r2);
+                atten *= win * win;
+            }
             if (ltype == 2u) {
                 float cos_a = dot(-l, normalize(light.dir_range.xyz));
                 float spot = saturate((cos_a - light.spot_shadow.y) /

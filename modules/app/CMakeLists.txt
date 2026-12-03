@@ -2,13 +2,16 @@ option(ASTRAL_ENABLE_AGENT_CONTROL "Enable built-in agent_control MCP/JSON-RPC s
 
 set(_app_sources
     src/app.cpp
+    src/app_gpu.cpp
     src/cli.cpp
+    src/asset_render_bridge.cpp
 )
 set(_app_public_deps
     Astral::Core
     Astral::Platform
     Astral::Rhi
     Astral::Shader
+    Astral::Assets
     Astral::Render
     Astral::World
 )

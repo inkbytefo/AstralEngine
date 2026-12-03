@@ -211,12 +211,14 @@ public:
             });
 
         if (backbuffer.is_valid()) {
-            rhi::TextureDesc bb_d{};
-            bb_d.width = width_;
-            bb_d.height = height_;
-            bb_d.format = rhi::Format::BGRA8Srgb;
-            bb_d.usage = rhi::TextureUsage::TransferDst;
-            const auto bb = rg.import_texture(backbuffer, bb_d, rhi::BarrierLayout::Undefined,
+            const auto bb_desc = s.rhi()->texture_desc(backbuffer);
+            if (!bb_desc || !rhi::has_flag(bb_desc->usage, rhi::TextureUsage::TransferDst)) {
+                s.logger().error("lit_cube",
+                                 "Swapchain lacks TransferDst usage required for PresentBlitPass");
+                s.request_quit();
+                return;
+            }
+            const auto bb = rg.import_texture(backbuffer, *bb_desc, rhi::BarrierLayout::Undefined,
                                               rhi::BarrierLayout::PresentSrc);
             const auto color_handle = color_rt_;
             rg.add_pass(

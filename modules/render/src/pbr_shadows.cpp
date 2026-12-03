@@ -127,7 +127,7 @@ void build_shadow_plan(const RenderScene& scene, const RenderCamera& camera, uin
                 math::Mat4::look_at_rh(l.position, l.position + dir, safe_up(dir));
             const float fov =
                 std::clamp(l.outer_cone_rad * 2.0f, math::radians(10.0f), math::radians(150.0f));
-            const float far_p = std::max(l.range, 1.0f);
+            const float far_p = l.range > 0.0f ? std::max(l.range, 1.0f) : 50.0f;
             const math::Mat4 lproj =
                 math::Mat4::perspective_reverse_z_rh(fov, 1.0f, 0.08f, far_p, true);
             push_tile(tile_idx, out_plan.atlas_size, lproj * lview, l.shadow_bias, l.normal_bias,

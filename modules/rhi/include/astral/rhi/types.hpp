@@ -433,6 +433,7 @@ struct DeviceCapabilities {
     bool has_dedicated_transfer = false;
     bool is_uma = false;
     bool supports_bda = false;
+    bool validation_active = false;
 };
 
 struct VramBudget {

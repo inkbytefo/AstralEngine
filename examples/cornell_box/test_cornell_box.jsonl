@@ -1,0 +1,10 @@
+{"jsonrpc":"2.0","id":1,"method":"engine.step","params":{"frames":1,"dt":0.0166667}}
+{"jsonrpc":"2.0","id":2,"method":"render.list_passes","params":{}}
+{"jsonrpc":"2.0","id":3,"method":"render.screenshot","params":{"pass_name":"TonemapAndGradePass","path":"cornell_frame1.png"}}
+{"jsonrpc":"2.0","id":4,"method":"render.screenshot","params":{"pass_name":"TonemapAndGradePass","path":"cornell_frame2.png"}}
+{"jsonrpc":"2.0","id":5,"method":"test.compare_golden","params":{"actual_png":"cornell_frame1.png","expected_png":"cornell_frame2.png","min_ssim":0.999,"max_channel_delta":1}}
+{"jsonrpc":"2.0","id":6,"method":"test.compare_golden","params":{"actual_png":"cornell_frame1.png","expected_png":"golden/cornell_box_320x240.png","diff_png":"cornell_diff.png","min_ssim":0.96,"max_channel_delta":25}}
+{"jsonrpc":"2.0","id":7,"method":"render.screenshot","params":{"pass_name":"GTAODenoisePass","path":"cornell_gtao.png"}}
+{"jsonrpc":"2.0","id":8,"method":"render.get_stats","params":{}}
+{"jsonrpc":"2.0","id":9,"method":"test.assert_no_validation_errors","params":{}}
+{"jsonrpc":"2.0","id":10,"method":"engine.quit","params":{}}

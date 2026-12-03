@@ -427,15 +427,12 @@ void register_post_passes(PbrRendererState& st, RenderGraph& graph,
         ph->bloom = add_bloom_step(st, graph, "BloomPass", u2, b1, w1, h1, true, false, 0.0f);
     }
 
-    rhi::TextureDesc od{w,
-                        h,
-                        1U,
-                        1U,
-                        1U,
-                        target.format,
-                        rhi::TextureDimension::Tex2D,
-                        rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::TransferSrc,
-                        "RGOutput"};
+    rhi::TextureUsage out_usage = rhi::TextureUsage::ColorAttachment;
+    if (const auto td = st.device.texture_desc(target.color_target)) {
+        out_usage = td->usage;
+    }
+    rhi::TextureDesc od{
+        w, h, 1U, 1U, 1U, target.format, rhi::TextureDimension::Tex2D, out_usage, "RGOutput"};
     ph->out =
         graph.import_texture(target.color_target, od, target.initial_layout, target.final_layout);
     const float exposure = std::exp2(settings.exposure_ev100);

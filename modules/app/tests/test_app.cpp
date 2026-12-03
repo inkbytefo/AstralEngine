@@ -1,4 +1,5 @@
 #include "astral/app/app.hpp"
+#include "astral/app/asset_render_bridge.hpp"
 #include "astral/core/reflect.hpp"
 #include "astral/world/components.hpp"
 
@@ -212,6 +213,298 @@ ASTRAL_TEST(app_manual_frame_stepping_and_max_frames) {
     app.shutdown();
     ASTRAL_CHECK(!app.is_initialized());
     ASTRAL_CHECK(game.shutdown_called);
+}
+
+ASTRAL_TEST(app_asset_render_bridge_validation_rollback_submesh_and_linear_slots) {
+    using namespace astral;
+    using namespace astral::app;
+
+    rhi::DeviceDesc ddesc{};
+    ddesc.backend = rhi::BackendType::Null;
+    auto dev_res = rhi::create_device(ddesc);
+    ASTRAL_REQUIRE(dev_res.ok());
+    rhi::IDevice& dev = *dev_res.value();
+
+    render::RenderScene scene(dev);
+
+    // 1. Out-of-bounds vertex index must be rejected before GPU allocation.
+    assets::MeshData bad_mesh{};
+    bad_mesh.vertices.resize(3U);
+    bad_mesh.indices = {0U, 1U, 3U};
+    ASTRAL_CHECK(!upload_mesh_to_scene(scene, bad_mesh).ok());
+
+    // 2. Parent cycle must be rejected iteratively (leaving scene untouched).
+    assets::SceneAssetData cyclic{};
+    cyclic.nodes.resize(2U);
+    cyclic.nodes[0].parent_index = 1;
+    cyclic.nodes[1].parent_index = 0;
+    ASTRAL_CHECK(!upload_scene_asset(scene, cyclic).ok());
+
+    // 3. Multi-submesh + shared texture across color (sRGB) & normal (linear) slots + lights.
+    assets::SceneAssetData valid{};
+    assets::TextureData tex{};
+    tex.name = "shared_tex";
+    tex.width = 2U;
+    tex.height = 2U;
+    tex.format = assets::TexturePixelFormat::RGBA8Srgb;
+    tex.bytes.assign(16U, 128U);
+    valid.textures.push_back(tex);
+
+    assets::MaterialData m_red{};
+    m_red.name = "Red";
+    m_red.base_color_texture = 0;
+    m_red.normal_texture = 0;
+    assets::MaterialData m_blue{};
+    m_blue.name = "Blue";
+    m_blue.alpha_mode = assets::AlphaMode::Blend;
+    valid.materials = {m_red, m_blue};
+
+    assets::MeshData multi{};
+    multi.name = "MultiPrim";
+    multi.vertices.resize(4U);
+    multi.indices = {0U, 1U, 2U, 0U, 2U, 3U};
+    multi.submeshes = {
+        {.first_index = 0U, .index_count = 3U, .material_index = 0},
+        {.first_index = 3U, .index_count = 3U, .material_index = 1},
+    };
+    valid.meshes.push_back(multi);
+    valid.lights.push_back(assets::SceneLightData{.name = "Lamp", .intensity = 5.0f});
+    valid.nodes.push_back(assets::SceneNodeData{.name = "Root", .mesh_index = 0, .light_index = 0});
+
+    auto up = upload_scene_asset(scene, valid);
+    ASTRAL_REQUIRE(up.ok());
+    // Shared image uploaded as BOTH sRGB (color slot) and linear RGBA8Unorm (normal slot).
+    ASTRAL_CHECK(up.value().textures.size() == 2U);
+    const auto* mat0 = scene.get_material(up.value().materials[0]);
+    ASTRAL_REQUIRE(mat0 != nullptr);
+    const auto* col_tp = scene.get_texture(mat0->base_color_tex);
+    const auto* nrm_tp = scene.get_texture(mat0->normal_tex);
+    ASTRAL_REQUIRE(col_tp != nullptr && nrm_tp != nullptr);
+    ASTRAL_CHECK(col_tp->format == rhi::Format::RGBA8Srgb);
+    ASTRAL_CHECK(nrm_tp->format == rhi::Format::RGBA8Unorm);
+    // 2 submeshes => 2 GPU meshes (each compacted to only its 3 referenced vertices) + 1 unbounded
+    // punctual light (range == 0.0f preserved).
+    ASTRAL_CHECK(up.value().meshes.size() == 2U);
+    ASTRAL_CHECK(up.value().objects.size() == 2U);
+    ASTRAL_CHECK(up.value().lights.size() == 1U);
+    const auto* m0 = scene.get_mesh(up.value().meshes[0]);
+    const auto* m1 = scene.get_mesh(up.value().meshes[1]);
+    ASTRAL_REQUIRE(m0 != nullptr && m1 != nullptr);
+    ASTRAL_CHECK(m0->vertex_count == 3U && m0->index_count == 3U);
+    ASTRAL_CHECK(m1->vertex_count == 3U && m1->index_count == 3U);
+    const auto* l0 = scene.get_light(up.value().lights[0]);
+    ASTRAL_REQUIRE(l0 != nullptr);
+    ASTRAL_CHECK(l0->range == 0.0f);
+    const auto* obj0 = scene.get_object(up.value().objects[0]);
+    const auto* obj1 = scene.get_object(up.value().objects[1]);
+    ASTRAL_REQUIRE(obj0 != nullptr && obj1 != nullptr);
+    ASTRAL_CHECK(obj0->material == up.value().materials[0]);
+    ASTRAL_CHECK(obj1->material == up.value().materials[1]);
+
+    // 4. Single submesh with non-zero first_index / partial index_count honors its slice,
+    //    and a full-range submesh still compacts away unused vertices.
+    assets::SceneAssetData single_slice{};
+    assets::MeshData sliced{};
+    sliced.name = "SlicedSingle";
+    sliced.vertices.resize(6U);
+    sliced.indices = {0U, 1U, 2U, 3U, 4U, 5U};
+    sliced.submeshes = {{.first_index = 3U, .index_count = 3U, .material_index = -1}};
+    assets::MeshData sparse_full{};
+    sparse_full.name = "SparseFullRange";
+    sparse_full.vertices.resize(10U);
+    sparse_full.indices = {0U, 2U, 3U};
+    sparse_full.submeshes = {{.first_index = 0U, .index_count = 3U, .material_index = -1}};
+    single_slice.meshes = {sliced, sparse_full};
+    single_slice.nodes = {
+        assets::SceneNodeData{.name = "SlicedNode", .mesh_index = 0},
+        assets::SceneNodeData{.name = "SparseNode", .mesh_index = 1},
+    };
+    auto up_slice = upload_scene_asset(scene, single_slice);
+    ASTRAL_REQUIRE(up_slice.ok());
+    ASTRAL_REQUIRE(up_slice.value().meshes.size() == 2U);
+    const auto* sm = scene.get_mesh(up_slice.value().meshes[0]);
+    const auto* sp = scene.get_mesh(up_slice.value().meshes[1]);
+    ASTRAL_REQUIRE(sm != nullptr && sp != nullptr);
+    ASTRAL_CHECK(sm->vertex_count == 3U && sm->index_count == 3U);
+    ASTRAL_CHECK(sp->vertex_count == 3U && sp->index_count == 3U);
+}
+
+namespace {
+
+class FailNthTextureDevice final : public astral::rhi::IDevice {
+public:
+    explicit FailNthTextureDevice(astral::rhi::IDevice& inner, uint32_t fail_on_call)
+        : inner_(inner), fail_on_(fail_on_call) {}
+
+    [[nodiscard]] uint32_t live_textures() const noexcept { return live_textures_; }
+
+    astral::rhi::BackendType backend() const noexcept override { return inner_.backend(); }
+    const astral::rhi::DeviceCapabilities& capabilities() const noexcept override {
+        return inner_.capabilities();
+    }
+    astral::rhi::VramBudget vram_budget() const noexcept override { return inner_.vram_budget(); }
+    uint32_t validation_error_count() const noexcept override {
+        return inner_.validation_error_count();
+    }
+    uint32_t validation_warning_count() const noexcept override {
+        return inner_.validation_warning_count();
+    }
+    astral::core::Result<astral::rhi::BufferHandle>
+    create_buffer(const astral::rhi::BufferDesc& d) override {
+        return inner_.create_buffer(d);
+    }
+    void destroy_buffer(astral::rhi::BufferHandle h) override { inner_.destroy_buffer(h); }
+    uint64_t buffer_device_address(astral::rhi::BufferHandle h) const noexcept override {
+        return inner_.buffer_device_address(h);
+    }
+    void* buffer_mapped_ptr(astral::rhi::BufferHandle h) const noexcept override {
+        return inner_.buffer_mapped_ptr(h);
+    }
+    uint32_t buffer_bindless_index(astral::rhi::BufferHandle h) const noexcept override {
+        return inner_.buffer_bindless_index(h);
+    }
+    astral::core::Result<astral::rhi::TextureHandle>
+    create_texture(const astral::rhi::TextureDesc& d) override {
+        if (++tex_calls_ == fail_on_) {
+            return astral::core::Error::make(astral::core::ErrorCode::OutOfMemory,
+                                             "Injected bindless/texture exhaustion");
+        }
+        auto r = inner_.create_texture(d);
+        if (r) {
+            ++live_textures_;
+        }
+        return r;
+    }
+    void destroy_texture(astral::rhi::TextureHandle h) override {
+        if (live_textures_ > 0U) {
+            --live_textures_;
+        }
+        inner_.destroy_texture(h);
+    }
+    uint32_t texture_bindless_index(astral::rhi::TextureHandle h) const noexcept override {
+        return inner_.texture_bindless_index(h);
+    }
+    uint32_t texture_storage_index(astral::rhi::TextureHandle h) const noexcept override {
+        return inner_.texture_storage_index(h);
+    }
+    std::optional<astral::rhi::TextureDesc>
+    texture_desc(astral::rhi::TextureHandle h) const noexcept override {
+        return inner_.texture_desc(h);
+    }
+    astral::core::Result<astral::rhi::SamplerHandle>
+    create_sampler(const astral::rhi::SamplerDesc& d) override {
+        return inner_.create_sampler(d);
+    }
+    void destroy_sampler(astral::rhi::SamplerHandle h) override { inner_.destroy_sampler(h); }
+    uint32_t sampler_bindless_index(astral::rhi::SamplerHandle h) const noexcept override {
+        return inner_.sampler_bindless_index(h);
+    }
+    astral::core::Result<astral::rhi::PipelineHandle>
+    create_graphics_pipeline(const astral::rhi::GraphicsPipelineDesc& d) override {
+        return inner_.create_graphics_pipeline(d);
+    }
+    astral::core::Result<astral::rhi::PipelineHandle>
+    create_compute_pipeline(const astral::rhi::ComputePipelineDesc& d) override {
+        return inner_.create_compute_pipeline(d);
+    }
+    void destroy_pipeline(astral::rhi::PipelineHandle h) override { inner_.destroy_pipeline(h); }
+    astral::core::Result<astral::rhi::QueryPoolHandle> create_query_pool(uint32_t c) override {
+        return inner_.create_query_pool(c);
+    }
+    void destroy_query_pool(astral::rhi::QueryPoolHandle h) override {
+        inner_.destroy_query_pool(h);
+    }
+    astral::core::Result<void> resolve_query_pool_ns(astral::rhi::QueryPoolHandle h, uint32_t f,
+                                                     uint32_t c, std::span<uint64_t> out) override {
+        return inner_.resolve_query_pool_ns(h, f, c, out);
+    }
+    astral::core::Result<astral::rhi::SwapchainHandle>
+    create_swapchain(uint32_t w, uint32_t h, bool v,
+                     const astral::rhi::SurfaceFactoryFn& f) override {
+        return inner_.create_swapchain(w, h, v, f);
+    }
+    astral::core::Result<void> resize_swapchain(astral::rhi::SwapchainHandle h, uint32_t w,
+                                                uint32_t ht) override {
+        return inner_.resize_swapchain(h, w, ht);
+    }
+    void destroy_swapchain(astral::rhi::SwapchainHandle h) override { inner_.destroy_swapchain(h); }
+    astral::core::Result<astral::rhi::TextureHandle>
+    acquire_next_image(astral::rhi::SwapchainHandle h, uint32_t& idx) override {
+        return inner_.acquire_next_image(h, idx);
+    }
+    astral::core::Result<void> present(astral::rhi::SwapchainHandle h, uint32_t idx) override {
+        return inner_.present(h, idx);
+    }
+    astral::core::Result<astral::rhi::SyncToken>
+    upload_buffer_async(astral::rhi::BufferHandle dst, uint64_t off,
+                        std::span<const uint8_t> d) override {
+        return inner_.upload_buffer_async(dst, off, d);
+    }
+    astral::core::Result<astral::rhi::SyncToken>
+    upload_texture_async(astral::rhi::TextureHandle dst, std::span<const uint8_t> px,
+                         const astral::rhi::BufferTextureCopy& reg,
+                         astral::rhi::BarrierLayout lay) override {
+        return inner_.upload_texture_async(dst, px, reg, lay);
+    }
+    bool is_token_complete(astral::rhi::SyncToken t) const noexcept override {
+        return inner_.is_token_complete(t);
+    }
+    void wait_token(astral::rhi::SyncToken t) override { inner_.wait_token(t); }
+    astral::core::Result<uint32_t> begin_frame() override { return inner_.begin_frame(); }
+    astral::core::Result<astral::rhi::ICommandList*>
+    begin_command_list(astral::rhi::QueueType q) override {
+        return inner_.begin_command_list(q);
+    }
+    astral::core::Result<uint64_t> submit(astral::rhi::ICommandList& cmd, bool w) override {
+        return inner_.submit(cmd, w);
+    }
+    void end_frame() override { inner_.end_frame(); }
+    void wait_idle() override { inner_.wait_idle(); }
+    astral::core::Result<void> flush_pipeline_cache(std::string_view p) override {
+        return inner_.flush_pipeline_cache(p);
+    }
+
+private:
+    astral::rhi::IDevice& inner_;
+    uint32_t fail_on_ = 0U;
+    uint32_t tex_calls_ = 0U;
+    uint32_t live_textures_ = 0U;
+};
+
+} // namespace
+
+ASTRAL_TEST(asset_bridge_rolls_back_first_texture_when_second_upload_fails) {
+    using namespace astral;
+    using namespace astral::app;
+    rhi::DeviceDesc ddesc{};
+    ddesc.backend = rhi::BackendType::Null;
+    ddesc.headless = true;
+    auto base = rhi::create_device(ddesc);
+    ASTRAL_REQUIRE(base.ok());
+    // Fail the 2nd create_texture() call (the linear copy of a shared color+normal image).
+    FailNthTextureDevice dev(*base.value(), 2U);
+    render::RenderScene scene(dev);
+
+    assets::SceneAssetData asset{};
+    assets::TextureData tex{};
+    tex.name = "Shared";
+    tex.width = 2U;
+    tex.height = 2U;
+    tex.format = assets::TexturePixelFormat::RGBA8Srgb;
+    tex.bytes.assign(16U, 200U);
+    asset.textures.push_back(tex);
+    assets::MaterialData mat{};
+    mat.name = "DualUse";
+    mat.base_color_texture = 0;
+    mat.normal_texture = 0;
+    asset.materials.push_back(mat);
+
+    const auto res = upload_scene_asset(scene, asset);
+    ASTRAL_CHECK(!res.ok());
+    // First sRGB texture was acquired and then cleanly rolled back on 2nd upload failure!
+    ASTRAL_CHECK(dev.live_textures() == 0U);
+    ASTRAL_CHECK(scene.materials().size() == 0U);
+    ASTRAL_CHECK(scene.objects().size() == 0U);
 }
 
 ASTRAL_TEST_MAIN()

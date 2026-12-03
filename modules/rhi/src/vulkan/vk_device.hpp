@@ -95,7 +95,7 @@ public:
     VulkanDevice& operator=(const VulkanDevice&) = delete;
 
     [[nodiscard]] core::Result<void> init(const DeviceDesc& desc);
-    void shutdown() noexcept;
+    void shutdown() noexcept override;
 
     [[nodiscard]] BackendType backend() const noexcept override { return BackendType::Vulkan; }
     [[nodiscard]] const DeviceCapabilities& capabilities() const noexcept override { return caps_; }
@@ -117,6 +117,7 @@ public:
     void destroy_texture(TextureHandle handle) override;
     uint32_t texture_bindless_index(TextureHandle handle) const noexcept override;
     uint32_t texture_storage_index(TextureHandle handle) const noexcept override;
+    std::optional<TextureDesc> texture_desc(TextureHandle handle) const noexcept override;
 
     core::Result<SamplerHandle> create_sampler(const SamplerDesc& desc) override;
     void destroy_sampler(SamplerHandle handle) override;

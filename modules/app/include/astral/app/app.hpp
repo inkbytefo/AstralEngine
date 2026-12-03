@@ -65,6 +65,8 @@ public:
     [[nodiscard]] EngineServices& services() noexcept;
     [[nodiscard]] const EngineServices& services() const noexcept;
     [[nodiscard]] uint64_t frame_index() const noexcept;
+    [[nodiscard]] uint64_t rendered_gpu_frames() const noexcept;
+    [[nodiscard]] uint32_t render_error_count() const noexcept;
     [[nodiscard]] uint16_t bound_mcp_port() const noexcept;
 
     // Captures serialized JSON-RPC response strings from the most recent --agent-script run.
