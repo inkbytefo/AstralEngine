@@ -32,8 +32,14 @@ struct alignas(64) Job {
     static constexpr size_t kInlineBytes = 48;
 
     using InvokeFn = void (*)(void* storage, uint32_t worker_index);
+    using DiscardFn = void (*)(void* storage) noexcept;
 
-    InvokeFn invoke = nullptr;
+    struct Ops {
+        InvokeFn invoke = nullptr;
+        DiscardFn discard = nullptr;
+    };
+
+    const Ops* ops = nullptr;
     JobCounter* counter = nullptr;
     alignas(8) unsigned char storage[kInlineBytes]{};
 
@@ -47,17 +53,28 @@ struct alignas(64) Job {
         static_assert(std::is_trivially_copyable_v<Decayed>,
                       "Job callable must be trivially copyable for zero-overhead value SBO");
 
+        static constexpr Ops kOps{
+            [](void* raw, uint32_t worker_idx) {
+                auto* callable = static_cast<Decayed*>(raw);
+                if constexpr (std::is_invocable_v<Decayed&, uint32_t>) {
+                    (*callable)(worker_idx);
+                } else {
+                    (*callable)();
+                }
+            },
+            []() constexpr -> DiscardFn {
+                if constexpr (requires(Decayed& d) { d.on_discard(); }) {
+                    return [](void* raw) noexcept { static_cast<Decayed*>(raw)->on_discard(); };
+                } else {
+                    return nullptr;
+                }
+            }(),
+        };
+
         Job job;
+        job.ops = &kOps;
         job.counter = ctr;
         ::new (job.storage) Decayed(std::forward<Fn>(fn));
-        job.invoke = [](void* raw, uint32_t worker_idx) {
-            auto* callable = static_cast<Decayed*>(raw);
-            if constexpr (std::is_invocable_v<Decayed&, uint32_t>) {
-                (*callable)(worker_idx);
-            } else {
-                (*callable)();
-            }
-        };
         return job;
     }
 };

@@ -14,10 +14,19 @@ function(_astral_declare_cached_git name repo tag)
     if(ARGC GREATER 3)
         set(_sentinel "${ARGV3}")
     endif()
+    set(_source_subdir "")
+    if(ARGC GREATER 4)
+        set(_source_subdir "${ARGV4}")
+    endif()
     string(TOLOWER "${name}" _name_lower)
     set(_src_dir "${ASTRAL_DEPS_SRC_CACHE}/${_name_lower}-src")
     set(_bin_dir "${CMAKE_BINARY_DIR}/_deps/${_name_lower}-build")
     set(_stamp "${_src_dir}/.astral_fetch_tag")
+
+    set(_subdir_args "")
+    if(NOT _source_subdir STREQUAL "")
+        set(_subdir_args SOURCE_SUBDIR "${_source_subdir}")
+    endif()
 
     set(_use_local FALSE)
     if(EXISTS "${_src_dir}/${_sentinel}")
@@ -58,6 +67,7 @@ function(_astral_declare_cached_git name repo tag)
             ${name}
             SOURCE_DIR "${_src_dir}"
             BINARY_DIR "${_bin_dir}"
+            ${_subdir_args}
             SYSTEM
         )
     else()
@@ -69,6 +79,7 @@ function(_astral_declare_cached_git name repo tag)
                 GIT_TAG "${tag}"
                 SOURCE_DIR "${_src_dir}"
                 BINARY_DIR "${_bin_dir}"
+                ${_subdir_args}
                 SYSTEM
             )
         else()
@@ -79,6 +90,7 @@ function(_astral_declare_cached_git name repo tag)
                 GIT_SHALLOW TRUE
                 SOURCE_DIR "${_src_dir}"
                 BINARY_DIR "${_bin_dir}"
+                ${_subdir_args}
                 SYSTEM
             )
         endif()
@@ -174,4 +186,40 @@ function(astral_fetch_stb)
     endif()
     add_library(stb_headers INTERFACE)
     target_include_directories(stb_headers SYSTEM INTERFACE "${ASTRAL_DEPS_SRC_CACHE}/stb-src")
+endfunction()
+
+function(astral_fetch_jolt)
+    if(TARGET Jolt)
+        return()
+    endif()
+
+    set(TARGET_UNIT_TESTS OFF CACHE BOOL "" FORCE)
+    set(TARGET_HELLO_WORLD OFF CACHE BOOL "" FORCE)
+    set(TARGET_PERFORMANCE_TEST OFF CACHE BOOL "" FORCE)
+    set(TARGET_SAMPLES OFF CACHE BOOL "" FORCE)
+    set(TARGET_VIEWER OFF CACHE BOOL "" FORCE)
+    set(ENABLE_ALL_WARNINGS OFF CACHE BOOL "" FORCE)
+    set(INTERPROCEDURAL_OPTIMIZATION OFF CACHE BOOL "" FORCE)
+    set(USE_STATIC_MSVC_RUNTIME_LIBRARY OFF CACHE BOOL "" FORCE)
+    set(OVERRIDE_CXX_FLAGS OFF CACHE BOOL "" FORCE)
+    set(CROSS_PLATFORM_DETERMINISTIC ON CACHE BOOL "" FORCE)
+    set(DOUBLE_PRECISION OFF CACHE BOOL "" FORCE)
+    set(GENERATE_DEBUG_SYMBOLS OFF CACHE BOOL "" FORCE)
+    set(FLOATING_POINT_EXCEPTIONS_ENABLED OFF CACHE BOOL "" FORCE)
+    set(ENABLE_OBJECT_STREAM OFF CACHE BOOL "" FORCE)
+    set(DEBUG_RENDERER_IN_DEBUG_AND_RELEASE OFF CACHE BOOL "" FORCE)
+    set(PROFILER_IN_DEBUG_AND_RELEASE OFF CACHE BOOL "" FORCE)
+    set(CPP_RTTI_ENABLED ON CACHE BOOL "" FORCE)
+
+    set(_jolt_tag "v5.3.0")
+    _astral_declare_cached_git(JoltPhysics "https://github.com/jrouwe/JoltPhysics.git"
+        "${_jolt_tag}" "Build/CMakeLists.txt" "Build")
+    FetchContent_MakeAvailable(JoltPhysics)
+    if(TARGET Jolt AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+        target_compile_options(Jolt PRIVATE -Wno-overriding-option)
+    endif()
+
+    if(EXISTS "${ASTRAL_DEPS_SRC_CACHE}/joltphysics-src/Build/CMakeLists.txt")
+        file(WRITE "${ASTRAL_DEPS_SRC_CACHE}/joltphysics-src/.astral_fetch_tag" "${_jolt_tag}\n")
+    endif()
 endfunction()

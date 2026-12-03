@@ -148,11 +148,32 @@ struct JobSystem::Impl {
                 t.join();
             }
         }
+        // Release any unexecuted queued jobs that registered an on_discard() hook.
+        auto discard_job = [](Job& j) noexcept {
+            if (j.ops && j.ops->discard) {
+                j.ops->discard(j.storage);
+            }
+        };
+        for (auto& w : compute_workers) {
+            while (auto j = w->deque.try_pop_bottom()) {
+                discard_job(*j);
+            }
+        }
+        Job leftover{};
+        while (compute_overflow.try_pop(leftover)) {
+            discard_job(leftover);
+        }
+        while (async_queue.try_pop(leftover)) {
+            discard_job(leftover);
+        }
+        while (io_queue.try_pop(leftover)) {
+            discard_job(leftover);
+        }
     }
 
     static void execute_job(Job& job, uint32_t worker_idx) {
-        if (job.invoke) {
-            job.invoke(job.storage, worker_idx);
+        if (job.ops && job.ops->invoke) {
+            job.ops->invoke(job.storage, worker_idx);
         }
         if (job.counter) {
             job.counter->remaining.fetch_sub(1, std::memory_order_release);
