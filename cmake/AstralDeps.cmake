@@ -223,3 +223,39 @@ function(astral_fetch_jolt)
         file(WRITE "${ASTRAL_DEPS_SRC_CACHE}/joltphysics-src/.astral_fetch_tag" "${_jolt_tag}\n")
     endif()
 endfunction()
+
+function(astral_fetch_miniaudio)
+    if(TARGET miniaudio_headers)
+        return()
+    endif()
+    set(_ma_tag "0.11.25")
+    set(_src_dir "${ASTRAL_DEPS_SRC_CACHE}/miniaudio-src")
+    set(_bin_dir "${CMAKE_BINARY_DIR}/_deps/miniaudio-build")
+    set(_stamp "${_src_dir}/.astral_fetch_tag")
+    set(_use_local FALSE)
+    if(EXISTS "${_src_dir}/miniaudio.h" AND EXISTS "${_stamp}")
+        file(READ "${_stamp}" _cached_tag)
+        string(STRIP "${_cached_tag}" _cached_tag)
+        if(_cached_tag STREQUAL "${_ma_tag}")
+            set(_use_local TRUE)
+        endif()
+    endif()
+    if(_use_local)
+        FetchContent_Declare(miniaudio SOURCE_DIR "${_src_dir}" BINARY_DIR "${_bin_dir}"
+            SYSTEM EXCLUDE_FROM_ALL)
+    else()
+        FetchContent_Declare(miniaudio
+            GIT_REPOSITORY "https://github.com/mackron/miniaudio.git"
+            GIT_TAG "${_ma_tag}"
+            GIT_SHALLOW TRUE
+            SOURCE_DIR "${_src_dir}"
+            BINARY_DIR "${_bin_dir}"
+            SYSTEM EXCLUDE_FROM_ALL)
+    endif()
+    FetchContent_MakeAvailable(miniaudio)
+    if(EXISTS "${_src_dir}/miniaudio.h")
+        file(WRITE "${_stamp}" "${_ma_tag}\n")
+    endif()
+    add_library(miniaudio_headers INTERFACE)
+    target_include_directories(miniaudio_headers SYSTEM INTERFACE "${_src_dir}")
+endfunction()
