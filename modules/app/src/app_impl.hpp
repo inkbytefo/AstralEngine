@@ -1,6 +1,7 @@
 #pragma once
 
 #include "astral/app/app.hpp"
+#include "astral/app/script_bridge.hpp"
 #include "astral/platform/window.hpp"
 #include "astral/world/components.hpp"
 
@@ -29,6 +30,13 @@ struct LoopState {
     bool in_agent_step = false;
 };
 
+struct PlatformState {
+    platform::InputState input;
+    platform::InputMap input_map;
+    std::optional<platform::Platform> platform_ctx;
+    std::optional<platform::Window> window;
+};
+
 struct GpuState {
     std::unique_ptr<rhi::IDevice> device;
     std::unique_ptr<shader::ShaderCompiler> shader_compiler;
@@ -40,6 +48,18 @@ struct GpuState {
     uint64_t submitted_frames = 0U;
     uint32_t render_errors = 0U;
     bool rendered_this_frame = false;
+};
+
+struct SimState {
+    std::unique_ptr<physics::PhysicsWorld> physics;
+    std::unique_ptr<audio::AudioEngine> audio;
+    std::unique_ptr<script::ScriptEngine> script;
+    std::unique_ptr<PhysicsBridge> physics_bridge;
+    std::unique_ptr<AudioBridge> audio_bridge;
+    std::unique_ptr<ScriptBridge> script_bridge;
+    std::vector<float> null_audio_scratch;
+    double fti_alpha = 1.0;
+    uint32_t script_errors = 0U;
 };
 
 struct App::Impl {
@@ -55,11 +75,9 @@ struct App::Impl {
     world::World world;
     world::Schedule fixed_schedule;
     world::Schedule update_schedule;
-    platform::InputState input;
-    platform::InputMap input_map;
-    std::optional<platform::Platform> platform_ctx;
-    std::optional<platform::Window> window;
+    PlatformState platform;
     GpuState gpu;
+    SimState sim;
 #if ASTRAL_ENABLE_AGENT_CONTROL
     std::unique_ptr<agent_control::AgentServer> agent_server;
 #endif
@@ -84,12 +102,17 @@ struct App::Impl {
         refresh_service_refs();
     }
 
+    [[nodiscard]] double compute_frame_dt(double forced_dt, double override_fixed_dt);
+    void run_fixed_step(double step_dt);
     [[nodiscard]] bool run_frame_internal(double forced_dt, bool pump_agent,
                                           double override_fixed_dt = -1.0);
     [[nodiscard]] core::Result<void> init_gpu();
     [[nodiscard]] core::Result<bool> sync_window_swapchain(bool want_capture);
     [[nodiscard]] core::Result<void> render_gpu_frame(bool wait_complete);
     void shutdown_gpu() noexcept;
+    [[nodiscard]] core::Result<void> init_sim();
+    void shutdown_sim() noexcept;
+    void pump_null_audio(double dt) noexcept;
     void refresh_service_refs();
     void publish_status();
     void register_rpc_hooks();

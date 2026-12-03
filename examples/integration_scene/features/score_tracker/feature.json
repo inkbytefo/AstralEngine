@@ -1,0 +1,7 @@
+{
+  "name": "score_tracker",
+  "owned_components": ["ScoreState"],
+  "emitted_events": [],
+  "consumed_events": ["TargetHit"],
+  "script_files": ["score_tracker.luau"]
+}

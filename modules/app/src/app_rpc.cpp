@@ -1,6 +1,7 @@
 #include "app_rpc.hpp"
 
 #include <cmath>
+#include <limits>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -149,8 +150,9 @@ handle_inject_action(const AppRpcHooks& hooks, const core::JsonValue& params) {
     }
     float value = pressed ? 1.0f : 0.0f;
     if (const auto* v = params.find("value")) {
-        if (!v->is_number() || !std::isfinite(v->as_double())) {
-            return RpcError::make(RpcErrorCode::kInvalidParams, "'value' must be a number");
+        if (!v->is_number() || !std::isfinite(v->as_double()) ||
+            std::abs(v->as_double()) > static_cast<double>(std::numeric_limits<float>::max())) {
+            return RpcError::make(RpcErrorCode::kInvalidParams, "'value' must be a finite float");
         }
         value = static_cast<float>(v->as_double());
     }
@@ -226,6 +228,11 @@ handle_clear_input(const AppRpcHooks& hooks, const core::JsonValue& params) {
 
 } // namespace
 
+core::JsonValue make_rpc_schema(std::initializer_list<std::pair<const char*, const char*>> props,
+                                std::initializer_list<const char*> req) {
+    return make_schema(props, req);
+}
+
 void register_app_rpc_methods(agent_control::CommandRegistry& registry, AppRpcHooks hooks) {
     using namespace agent_control;
 
@@ -287,10 +294,12 @@ void register_app_rpc_methods(agent_control::CommandRegistry& registry, AppRpcHo
             return handle_clear_input(hooks, params);
         });
 
-    register_render_rpc_methods(registry, std::move(hooks));
+    register_render_rpc_methods(registry, hooks);
+    register_sim_rpc_methods(registry, std::move(hooks));
 }
 
 void unregister_app_rpc_methods(agent_control::CommandRegistry& registry) {
+    unregister_sim_rpc_methods(registry);
     unregister_render_rpc_methods(registry);
     (void)registry.unregister_method("engine.step");
     (void)registry.unregister_method("engine.quit");

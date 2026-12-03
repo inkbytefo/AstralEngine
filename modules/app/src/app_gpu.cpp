@@ -15,8 +15,8 @@ core::Result<void> App::Impl::init_gpu() {
     ddesc.enable_validation = config.enable_validation;
     ddesc.headless = config.headless;
     ddesc.app_name = config.title;
-    if (!config.headless && window.has_value()) {
-        ddesc.required_instance_extensions = window->required_vulkan_extensions();
+    if (!config.headless && platform.window.has_value()) {
+        ddesc.required_instance_extensions = platform.window->required_vulkan_extensions();
     }
     auto dev = rhi::create_device(ddesc);
     if (!dev) {
@@ -25,12 +25,13 @@ core::Result<void> App::Impl::init_gpu() {
     gpu.device = std::move(dev.value());
     gpu.shader_compiler = std::make_unique<shader::ShaderCompiler>();
     gpu.render_graph = std::make_unique<render::RenderGraph>(*gpu.device, system_alloc);
-    if (!config.headless && window.has_value()) {
-        gpu.render_width = std::max(window->drawable_width(), 1U);
-        gpu.render_height = std::max(window->drawable_height(), 1U);
+    if (!config.headless && platform.window.has_value()) {
+        gpu.render_width = std::max(platform.window->drawable_width(), 1U);
+        gpu.render_height = std::max(platform.window->drawable_height(), 1U);
         auto sc = gpu.device->create_swapchain(
-            gpu.render_width, gpu.render_height, config.vsync,
-            [this](void* vk_instance) { return window->create_vulkan_surface(vk_instance); });
+            gpu.render_width, gpu.render_height, config.vsync, [this](void* vk_instance) {
+                return platform.window->create_vulkan_surface(vk_instance);
+            });
         if (!sc) {
             shutdown_gpu();
             return sc.error();
@@ -42,12 +43,12 @@ core::Result<void> App::Impl::init_gpu() {
 }
 
 core::Result<bool> App::Impl::sync_window_swapchain(bool want_capture) {
-    if (config.headless || !window.has_value() || !gpu.swapchain.is_valid()) {
+    if (config.headless || !platform.window.has_value() || !gpu.swapchain.is_valid()) {
         return true;
     }
-    const uint32_t dw = window->drawable_width();
-    const uint32_t dh = window->drawable_height();
-    if (window->is_minimized() || dw == 0U || dh == 0U) {
+    const uint32_t dw = platform.window->drawable_width();
+    const uint32_t dh = platform.window->drawable_height();
+    if (platform.window->is_minimized() || dw == 0U || dh == 0U) {
         gpu.screenshot.clear();
         if (want_capture) {
             return core::Error::make(core::ErrorCode::Unsupported,

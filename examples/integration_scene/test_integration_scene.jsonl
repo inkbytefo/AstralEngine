@@ -1,0 +1,17 @@
+{"jsonrpc":"2.0","id":1,"method":"physics.get_stats","params":{}}
+{"jsonrpc":"2.0","id":2,"method":"physics.raycast","params":{"origin":[0.0,2.0,0.65],"direction":[0.0,-1.0,0.0],"max_distance":5.0}}
+{"jsonrpc":"2.0","id":3,"method":"audio.get_stats","params":{}}
+{"jsonrpc":"2.0","id":4,"method":"script.list_modules","params":{}}
+{"jsonrpc":"2.0","id":5,"method":"input.inject_action","params":{"action":"flip_paddle","pressed":true,"value":1.0}}
+{"jsonrpc":"2.0","id":6,"method":"engine.step","params":{"frames":24,"fixed_dt":0.0083333333}}
+{"jsonrpc":"2.0","id":7,"method":"script.eval","params":{"source":"local scores = world.entities_with('ScoreState'); assert(#scores == 1, 'ScoreState count'); local st = world.get(scores[1], 'ScoreState'); assert(st.total >= 250 and st.hits >= 1, 'Score not incremented'); local hits = world.entities_with('HitFlash'); assert(#hits == 1 and world.get(hits[1], 'HitFlash').hits >= 1, 'HitFlash not incremented'); local found_ball = false; local found_slider = false; for _, e in ipairs(world.entities_with('Name')) do local n = world.get(e, 'Name'); if n and n.value == 'IntegrationBall' then found_ball = true; local lt = world.get(e, 'LocalTransform'); assert(lt.value.position.z > -1.2, 'Ball tunneled past wall'); elseif n and n.value == 'IntegrationSlider' then found_slider = true; local lt = world.get(e, 'LocalTransform'); assert(lt.value.position.z < 0.585, 'Slider did not translate'); end end; assert(found_ball, 'Ball missing'); assert(found_slider, 'Slider missing'); local pads = world.entities_with('PaddleTag'); assert(#pads == 1); local plt = world.get(pads[1], 'LocalTransform'); assert(math.abs(plt.value.rotation.y) > 0.05, 'Paddle did not rotate'); return st.total"}}
+{"jsonrpc":"2.0","id":8,"method":"render.screenshot","params":{"pass_name":"TonemapAndGradePass","path":"integration_frame1.png"}}
+{"jsonrpc":"2.0","id":9,"method":"render.screenshot","params":{"pass_name":"TonemapAndGradePass","path":"integration_frame2.png"}}
+{"jsonrpc":"2.0","id":10,"method":"test.compare_golden","params":{"actual_png":"integration_frame1.png","expected_png":"integration_frame2.png","min_ssim":0.999,"max_channel_delta":1}}
+{"jsonrpc":"2.0","id":11,"method":"test.compare_golden","params":{"actual_png":"integration_frame1.png","expected_png":"golden/integration_scene_320x240.png","diff_png":"integration_diff.png","min_ssim":0.95,"max_channel_delta":25}}
+{"jsonrpc":"2.0","id":12,"method":"script.load_module","params":{"name":"score_tracker","feature":"score_tracker","source":"local M = {}\nfunction M.on_init() world.define_component('ScoreState', { total = 0, hits = 0 }) end\nfunction M.on_update(_dt)\n    for _, e in ipairs(world.entities_with('ScoreState')) do\n        local st = world.get(e, 'ScoreState')\n        if st and st.total == 250 then world.set(e, 'ScoreState', { total = st.total + 1, hits = st.hits }) end\n    end\nend\nreturn M"}}
+{"jsonrpc":"2.0","id":13,"method":"engine.step","params":{"frames":2,"fixed_dt":0.0083333333}}
+{"jsonrpc":"2.0","id":14,"method":"script.eval","params":{"source":"local scores = world.entities_with('ScoreState'); assert(#scores == 1); local st = world.get(scores[1], 'ScoreState'); assert(st.total == 251, 'Hot-reload did not preserve and execute'); return st.total"}}
+{"jsonrpc":"2.0","id":15,"method":"audio.get_stats","params":{}}
+{"jsonrpc":"2.0","id":16,"method":"test.assert_no_validation_errors","params":{}}
+{"jsonrpc":"2.0","id":17,"method":"engine.quit","params":{}}

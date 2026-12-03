@@ -1,0 +1,7 @@
+{
+  "name": "bumper_rules",
+  "owned_components": ["HitFlash", "PaddleTag"],
+  "emitted_events": ["TargetHit"],
+  "consumed_events": ["PhysicsContact"],
+  "script_files": ["bumper_rules.luau"]
+}

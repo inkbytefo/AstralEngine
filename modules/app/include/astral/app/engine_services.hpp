@@ -1,14 +1,19 @@
 #pragma once
 
+#include "astral/app/audio_bridge.hpp"
+#include "astral/app/physics_bridge.hpp"
+#include "astral/audio/audio_engine.hpp"
 #include "astral/core/allocator.hpp"
 #include "astral/core/clock.hpp"
 #include "astral/core/job_system.hpp"
 #include "astral/core/log.hpp"
 #include "astral/core/reflect.hpp"
+#include "astral/physics/physics_world.hpp"
 #include "astral/platform/input.hpp"
 #include "astral/platform/window.hpp"
 #include "astral/render/render_graph.hpp"
 #include "astral/rhi/device.hpp"
+#include "astral/script/script_engine.hpp"
 #include "astral/shader/compiler.hpp"
 #include "astral/world/schedule.hpp"
 #include "astral/world/world.hpp"
@@ -37,6 +42,24 @@ struct ScreenshotRequest {
 // the 25-member struct budget, zero ImGui, zero mutable globals).
 class EngineServices {
 public:
+    struct GpuRefs {
+        rhi::IDevice* rhi = nullptr;
+        shader::ShaderCompiler* shader_compiler = nullptr;
+        render::RenderGraph* render_graph = nullptr;
+        ScreenshotRequest* screenshot_request = nullptr;
+        const uint32_t* render_width = nullptr;
+        const uint32_t* render_height = nullptr;
+    };
+
+    struct SimRefs {
+        physics::PhysicsWorld* physics = nullptr;
+        audio::AudioEngine* audio = nullptr;
+        script::ScriptEngine* script = nullptr;
+        PhysicsBridge* physics_bridge = nullptr;
+        AudioBridge* audio_bridge = nullptr;
+        const double* fti_alpha = nullptr;
+    };
+
     struct Refs {
         world::World* world = nullptr;
         world::Schedule* fixed_schedule = nullptr;
@@ -49,12 +72,8 @@ public:
         core::Logger* logger = nullptr;
         core::LinearArena* frame_arena = nullptr;
         const core::ITimeSource* clock = nullptr;
-        rhi::IDevice* rhi = nullptr;
-        shader::ShaderCompiler* shader_compiler = nullptr;
-        render::RenderGraph* render_graph = nullptr;
-        ScreenshotRequest* screenshot_request = nullptr;
-        const uint32_t* render_width = nullptr;
-        const uint32_t* render_height = nullptr;
+        GpuRefs gpu{};
+        SimRefs sim{};
         agent_control::CommandRegistry* agent_registry = nullptr;
         bool* quit_flag = nullptr;
         const uint64_t* frame_index = nullptr;
@@ -80,21 +99,31 @@ public:
     [[nodiscard]] const core::ITimeSource& clock() const noexcept { return *refs_.clock; }
 
     // Nullable GPU services: non-null when AppConfig::enable_gpu is true.
-    [[nodiscard]] rhi::IDevice* rhi() noexcept { return refs_.rhi; }
+    [[nodiscard]] rhi::IDevice* rhi() noexcept { return refs_.gpu.rhi; }
     [[nodiscard]] shader::ShaderCompiler* shader_compiler() noexcept {
-        return refs_.shader_compiler;
+        return refs_.gpu.shader_compiler;
     }
-    [[nodiscard]] render::RenderGraph* render_graph() noexcept { return refs_.render_graph; }
+    [[nodiscard]] render::RenderGraph* render_graph() noexcept { return refs_.gpu.render_graph; }
     [[nodiscard]] const ScreenshotRequest* pending_screenshot() const noexcept {
-        return (refs_.screenshot_request && refs_.screenshot_request->active())
-                   ? refs_.screenshot_request
+        return (refs_.gpu.screenshot_request && refs_.gpu.screenshot_request->active())
+                   ? refs_.gpu.screenshot_request
                    : nullptr;
     }
     [[nodiscard]] uint32_t render_width() const noexcept {
-        return refs_.render_width ? *refs_.render_width : 0U;
+        return refs_.gpu.render_width ? *refs_.gpu.render_width : 0U;
     }
     [[nodiscard]] uint32_t render_height() const noexcept {
-        return refs_.render_height ? *refs_.render_height : 0U;
+        return refs_.gpu.render_height ? *refs_.gpu.render_height : 0U;
+    }
+
+    // Nullable Phase 4 simulation services (enabled per AppConfig).
+    [[nodiscard]] physics::PhysicsWorld* physics() noexcept { return refs_.sim.physics; }
+    [[nodiscard]] audio::AudioEngine* audio() noexcept { return refs_.sim.audio; }
+    [[nodiscard]] script::ScriptEngine* script() noexcept { return refs_.sim.script; }
+    [[nodiscard]] PhysicsBridge* physics_bridge() noexcept { return refs_.sim.physics_bridge; }
+    [[nodiscard]] AudioBridge* audio_bridge() noexcept { return refs_.sim.audio_bridge; }
+    [[nodiscard]] double fti_alpha() const noexcept {
+        return refs_.sim.fti_alpha ? *refs_.sim.fti_alpha : 1.0;
     }
 
     // Nullable: returns nullptr when ASTRAL_ENABLE_AGENT_CONTROL is OFF (Shipping builds).

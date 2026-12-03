@@ -47,6 +47,88 @@ struct BoolGuard {
 
 } // namespace
 
+core::Result<void> App::Impl::init_sim() {
+    if (config.enable_physics) {
+        physics::PhysicsWorldDesc pdesc{};
+        pdesc.fixed_dt = static_cast<float>(config.fixed_dt);
+        pdesc.job_system = jobs.get();
+        auto pw = physics::PhysicsWorld::create(pdesc);
+        if (!pw) {
+            return pw.error();
+        }
+        sim.physics = std::move(pw.value());
+        sim.physics_bridge = std::make_unique<PhysicsBridge>(world, *sim.physics);
+    }
+    if (config.enable_audio) {
+        audio::AudioEngineDesc adesc{};
+        adesc.backend = config.headless ? audio::AudioBackend::Null : audio::AudioBackend::Auto;
+        auto ae = audio::AudioEngine::create(adesc);
+        if (!ae) {
+            shutdown_sim();
+            return ae.error();
+        }
+        sim.audio = std::move(ae.value());
+        sim.audio_bridge = std::make_unique<AudioBridge>(world, *sim.audio);
+        if (config.pump_null_audio && sim.audio->active_backend() == audio::AudioBackend::Null) {
+            sim.null_audio_scratch.assign(2048U * 2U, 0.0f);
+        }
+    }
+    if (config.enable_script) {
+        auto se = script::ScriptEngine::create();
+        if (!se) {
+            shutdown_sim();
+            return se.error();
+        }
+        sim.script = std::move(se.value());
+        sim.script_bridge = std::make_unique<ScriptBridge>(
+            platform.input, platform.input_map, sim.physics_bridge.get(), sim.physics.get(),
+            sim.audio_bridge.get(), logger);
+        sim.script->bind_context(&world, &types, sim.script_bridge->services());
+    }
+    sim.fti_alpha = 1.0;
+    sim.script_errors = 0U;
+    refresh_service_refs();
+    return core::Result<void>::success();
+}
+
+void App::Impl::shutdown_sim() noexcept {
+    if (sim.script) {
+        sim.script->bind_context(nullptr, nullptr, {});
+        sim.script->shutdown();
+        sim.script.reset();
+    }
+    sim.script_bridge.reset();
+    sim.audio_bridge.reset();
+    if (sim.audio) {
+        sim.audio->shutdown();
+        sim.audio.reset();
+    }
+    sim.null_audio_scratch.clear();
+    sim.null_audio_scratch.shrink_to_fit();
+    sim.physics_bridge.reset();
+    if (sim.physics) {
+        sim.physics->shutdown();
+        sim.physics.reset();
+    }
+}
+
+void App::Impl::pump_null_audio(double dt) noexcept {
+    if (!config.pump_null_audio || !sim.audio || !sim.audio->is_initialized() ||
+        sim.audio->active_backend() != audio::AudioBackend::Null ||
+        sim.null_audio_scratch.empty()) {
+        return;
+    }
+    const double step_sec = std::max(dt, config.fixed_dt > 0.0 ? config.fixed_dt : (1.0 / 120.0));
+    const uint32_t max_frames = static_cast<uint32_t>(sim.null_audio_scratch.size() / 2U);
+    const uint32_t frames =
+        static_cast<uint32_t>(std::clamp(static_cast<double>(sim.audio->sample_rate()) * step_sec,
+                                         64.0, static_cast<double>(max_frames)));
+    if (frames > 0U) {
+        (void)sim.audio->render_frames(
+            std::span<float>(sim.null_audio_scratch.data(), static_cast<size_t>(frames) * 2U));
+    }
+}
+
 void App::Impl::refresh_service_refs() {
     const core::ITimeSource* active_clock =
         config.headless ? static_cast<const core::ITimeSource*>(&virtual_clock)
@@ -61,19 +143,17 @@ void App::Impl::refresh_service_refs() {
     refs.fixed_schedule = &fixed_schedule;
     refs.update_schedule = &update_schedule;
     refs.types = &types;
-    refs.input = &input;
-    refs.input_map = &input_map;
-    refs.window = window.has_value() ? &(*window) : nullptr;
+    refs.input = &platform.input;
+    refs.input_map = &platform.input_map;
+    refs.window = platform.window.has_value() ? &(*platform.window) : nullptr;
     refs.jobs = jobs.get();
     refs.logger = &logger;
     refs.frame_arena = &frame_arena;
     refs.clock = active_clock;
-    refs.rhi = gpu.device.get();
-    refs.shader_compiler = gpu.shader_compiler.get();
-    refs.render_graph = gpu.render_graph.get();
-    refs.screenshot_request = &gpu.screenshot;
-    refs.render_width = &gpu.render_width;
-    refs.render_height = &gpu.render_height;
+    refs.gpu = {gpu.device.get(), gpu.shader_compiler.get(), gpu.render_graph.get(),
+                &gpu.screenshot,  &gpu.render_width,         &gpu.render_height};
+    refs.sim = {sim.physics.get(),        sim.audio.get(),        sim.script.get(),
+                sim.physics_bridge.get(), sim.audio_bridge.get(), &sim.fti_alpha};
     refs.agent_registry = reg_ptr;
     refs.quit_flag = &loop.quit_requested;
     refs.frame_index = &loop.frame_index;
@@ -133,11 +213,52 @@ void App::Impl::register_rpc_hooks() {
         gpu.screenshot.output_png_path = std::move(path);
         return render_gpu_frame(true);
     };
-    hooks.input = &input;
+    hooks.input = &platform.input;
     hooks.rhi = gpu.device.get();
     hooks.render_graph = gpu.render_graph.get();
+    hooks.physics = sim.physics.get();
+    hooks.physics_bridge = sim.physics_bridge.get();
+    hooks.audio = sim.audio.get();
+    hooks.audio_bridge = sim.audio_bridge.get();
+    hooks.script = sim.script.get();
+    hooks.world = &world;
+    hooks.types = &types;
     detail::register_app_rpc_methods(agent_server->registry(), std::move(hooks));
 #endif
+}
+
+double App::Impl::compute_frame_dt(double forced_dt, double override_fixed_dt) {
+    if (override_fixed_dt > 0.0 && std::isfinite(override_fixed_dt)) {
+        return override_fixed_dt;
+    }
+    if (forced_dt > 0.0 && std::isfinite(forced_dt)) {
+        return std::min(forced_dt, config.max_frame_dt);
+    }
+    if (config.headless) {
+        return config.fixed_dt;
+    }
+    const uint64_t now_ns = real_clock.now_ns();
+    const uint64_t delta_ns = now_ns >= loop.last_clock_ns ? (now_ns - loop.last_clock_ns) : 0U;
+    loop.last_clock_ns = now_ns;
+    return std::clamp(core::ns_to_seconds(delta_ns), 0.0, config.max_frame_dt);
+}
+
+void App::Impl::run_fixed_step(double step_dt) {
+    game->on_fixed_update(*services, step_dt);
+    fixed_schedule.run(world, *jobs, step_dt);
+    if (sim.script && sim.script->is_initialized()) {
+        if (auto sr = sim.script->call_fixed_update(static_cast<float>(step_dt)); !sr) {
+            ++sim.script_errors;
+            logger.error("script", sr.error().message);
+        }
+    }
+    if (sim.physics && sim.physics_bridge) {
+        sim.physics_bridge->sync_to_physics(static_cast<float>(step_dt));
+        if (auto pr = sim.physics->step(static_cast<float>(step_dt)); !pr) {
+            logger.error("physics", pr.error().message);
+        }
+        sim.physics_bridge->sync_from_physics();
+    }
 }
 
 bool App::Impl::run_frame_internal(double forced_dt, bool pump_agent, double override_fixed_dt) {
@@ -145,14 +266,13 @@ bool App::Impl::run_frame_internal(double forced_dt, bool pump_agent, double ove
         return false;
     }
 
-    // 1. BeginFrame: reset scratch arena, pump platform input, drain agent queue, then update
-    //    action edges exactly once per frame.
+    // 1. BeginFrame: reset scratch arena, pump platform input, drain agent queue, update edges.
     frame_arena.reset();
     gpu.rendered_this_frame = false;
-    input.begin_frame();
-    if (window.has_value()) {
-        window->poll_events(input);
-        if (window->should_close()) {
+    platform.input.begin_frame();
+    if (platform.window.has_value()) {
+        platform.window->poll_events(platform.input);
+        if (platform.window->should_close()) {
             loop.quit_requested = true;
         }
     }
@@ -169,47 +289,43 @@ bool App::Impl::run_frame_internal(double forced_dt, bool pump_agent, double ove
     (void)pump_agent;
 #endif
 
-    double dt = 0.0;
-    if (override_fixed_dt > 0.0 && std::isfinite(override_fixed_dt)) {
-        dt = override_fixed_dt;
-    } else if (forced_dt > 0.0 && std::isfinite(forced_dt)) {
-        dt = std::min(forced_dt, config.max_frame_dt);
-    } else if (config.headless) {
-        dt = config.fixed_dt;
-    } else {
-        const uint64_t now_ns = real_clock.now_ns();
-        const uint64_t delta_ns = now_ns >= loop.last_clock_ns ? (now_ns - loop.last_clock_ns) : 0U;
-        loop.last_clock_ns = now_ns;
-        dt = std::clamp(core::ns_to_seconds(delta_ns), 0.0, config.max_frame_dt);
-    }
+    const double dt = compute_frame_dt(forced_dt, override_fixed_dt);
     loop.last_frame_ms = dt * 1000.0;
+    platform.input.update_actions(loop.elapsed_seconds, platform.input_map);
 
-    input.update_actions(loop.elapsed_seconds, input_map);
-
-    // 2. FixedUpdate: exact single step when explicitly overridden by engine.step, else
-    //    deterministic fixed-dt accumulator capped at max_substeps.
+    // 2. FixedUpdate: exact single step when explicitly overridden, else fixed-dt accumulator.
     if (override_fixed_dt > 0.0) {
-        game->on_fixed_update(*services, override_fixed_dt);
-        fixed_schedule.run(world, *jobs, override_fixed_dt);
+        run_fixed_step(override_fixed_dt);
+        sim.fti_alpha = 1.0;
     } else {
         loop.accumulator += dt;
         const double fixed_dt = config.fixed_dt;
         uint32_t substeps = 0U;
         while (loop.accumulator + 1.0e-9 >= fixed_dt && substeps < config.max_substeps) {
-            game->on_fixed_update(*services, fixed_dt);
-            fixed_schedule.run(world, *jobs, fixed_dt);
+            run_fixed_step(fixed_dt);
             loop.accumulator = std::max(0.0, loop.accumulator - fixed_dt);
             ++substeps;
         }
         if (substeps == config.max_substeps && loop.accumulator > fixed_dt) {
             loop.accumulator = 0.0;
         }
+        sim.fti_alpha = config.headless ? 1.0 : std::clamp(loop.accumulator / fixed_dt, 0.0, 1.0);
     }
 
-    // 3. Update & depth-ordered hierarchy transform propagation.
+    // 3. Update, Luau scripts, hierarchy transforms, and spatial audio sync.
     game->on_update(*services, dt);
     update_schedule.run(world, *jobs, dt);
+    if (sim.script && sim.script->is_initialized()) {
+        if (auto sr = sim.script->call_update(static_cast<float>(dt)); !sr) {
+            ++sim.script_errors;
+            logger.error("script", sr.error().message);
+        }
+    }
     world.propagate_transforms();
+    if (sim.audio_bridge) {
+        sim.audio_bridge->sync();
+        pump_null_audio(dt);
+    }
 
     // 3.5. Render (when GPU enabled and not already rendered by a BeginFrame screenshot RPC).
     if (gpu.device && gpu.render_graph && !gpu.rendered_this_frame) {
@@ -253,7 +369,7 @@ core::Result<void> App::initialize(IGame& game) {
     if (!plat) {
         return plat.error();
     }
-    impl_->platform_ctx.emplace(std::move(plat.value()));
+    impl_->platform.platform_ctx.emplace(std::move(plat.value()));
 
     platform::WindowDesc wdesc{};
     wdesc.title = impl_->config.title;
@@ -262,17 +378,25 @@ core::Result<void> App::initialize(IGame& game) {
     wdesc.mode =
         impl_->config.headless ? platform::WindowMode::Headless : platform::WindowMode::Windowed;
     wdesc.vulkan_enabled = !impl_->config.headless;
-    auto win = platform::Window::create(*impl_->platform_ctx, wdesc);
+    auto win = platform::Window::create(*impl_->platform.platform_ctx, wdesc);
     if (!win) {
-        impl_->platform_ctx.reset();
+        impl_->platform.platform_ctx.reset();
         return win.error();
     }
-    impl_->window.emplace(std::move(win.value()));
+    impl_->platform.window.emplace(std::move(win.value()));
     impl_->refresh_service_refs();
     if (auto gr = impl_->init_gpu(); !gr) {
-        impl_->window.reset();
-        impl_->platform_ctx.reset();
+        impl_->platform.window.reset();
+        impl_->platform.platform_ctx.reset();
+        impl_->refresh_service_refs();
         return gr.error();
+    }
+    if (auto sr = impl_->init_sim(); !sr) {
+        impl_->shutdown_gpu();
+        impl_->platform.window.reset();
+        impl_->platform.platform_ctx.reset();
+        impl_->refresh_service_refs();
+        return sr.error();
     }
     impl_->register_rpc_hooks();
     impl_->loop.last_clock_ns = impl_->real_clock.now_ns();
@@ -287,9 +411,11 @@ core::Result<void> App::initialize(IGame& game) {
 #if ASTRAL_ENABLE_AGENT_CONTROL
         detail::unregister_app_rpc_methods(impl_->agent_server->registry());
 #endif
+        impl_->shutdown_sim();
         impl_->shutdown_gpu();
-        impl_->window.reset();
-        impl_->platform_ctx.reset();
+        impl_->platform.window.reset();
+        impl_->platform.platform_ctx.reset();
+        impl_->refresh_service_refs();
         throw;
     }
 
@@ -328,7 +454,7 @@ int App::run(IGame& game) {
 
     int exit_code = 0;
 #if ASTRAL_ENABLE_AGENT_CONTROL
-    if (!impl_->config.agent_script_path.empty()) {
+    if (!impl_->loop.quit_requested && !impl_->config.agent_script_path.empty()) {
         impl_->script_responses.clear();
         auto script_res = impl_->agent_server->execute_script_file(impl_->config.agent_script_path,
                                                                    impl_->world, impl_->types);
@@ -349,7 +475,8 @@ int App::run(IGame& game) {
         if (!impl_->config.enable_mcp_tcp && !impl_->config.enable_mcp_stdio &&
             impl_->config.max_frames == 0U) {
             shutdown();
-            if (exit_code == 0 && impl_->gpu.render_errors > 0U) {
+            if (exit_code == 0 &&
+                (impl_->gpu.render_errors > 0U || impl_->sim.script_errors > 0U)) {
                 return 4;
             }
             return exit_code;
@@ -365,7 +492,7 @@ int App::run(IGame& game) {
     }
 
     shutdown();
-    if (exit_code == 0 && impl_->gpu.render_errors > 0U) {
+    if (exit_code == 0 && (impl_->gpu.render_errors > 0U || impl_->sim.script_errors > 0U)) {
         return 4;
     }
     return exit_code;
@@ -385,10 +512,12 @@ void App::shutdown() {
         impl_->game->on_shutdown(*impl_->services);
         impl_->game = nullptr;
     }
+    impl_->shutdown_sim();
     impl_->shutdown_gpu();
-    impl_->window.reset();
-    impl_->platform_ctx.reset();
+    impl_->platform.window.reset();
+    impl_->platform.platform_ctx.reset();
     impl_->loop.initialized = false;
+    impl_->refresh_service_refs();
 }
 
 bool App::is_initialized() const noexcept {
@@ -413,6 +542,10 @@ uint64_t App::rendered_gpu_frames() const noexcept {
 
 uint32_t App::render_error_count() const noexcept {
     return impl_->gpu.render_errors;
+}
+
+uint32_t App::script_error_count() const noexcept {
+    return impl_->sim.script_errors;
 }
 
 uint16_t App::bound_mcp_port() const noexcept {

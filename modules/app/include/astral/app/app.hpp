@@ -20,6 +20,10 @@ struct AppConfig {
     bool enable_gpu = false;
     bool enable_validation = true;
     bool vsync = true;
+    bool enable_physics = true;
+    bool enable_audio = true;
+    bool enable_script = true;
+    bool pump_null_audio = true;
     double fixed_dt = 1.0 / 120.0;
     uint32_t max_substeps = 4U;
     double max_frame_dt = 0.25;
@@ -67,6 +71,7 @@ public:
     [[nodiscard]] uint64_t frame_index() const noexcept;
     [[nodiscard]] uint64_t rendered_gpu_frames() const noexcept;
     [[nodiscard]] uint32_t render_error_count() const noexcept;
+    [[nodiscard]] uint32_t script_error_count() const noexcept;
     [[nodiscard]] uint16_t bound_mcp_port() const noexcept;
 
     // Captures serialized JSON-RPC response strings from the most recent --agent-script run.
