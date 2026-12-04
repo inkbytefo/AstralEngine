@@ -90,6 +90,7 @@ flowchart BT
     editor --> core
     editor --> platform
     editor --> rhi
+    editor --> shader
     editor --> world
     editor --> assets
     editor --> render
@@ -117,7 +118,7 @@ Kept in exact sync with [`tools/module_layers.json`](../tools/module_layers.json
 | `agent_control` | 2 | `core`, `world` | *(none — minimal portable socket/stdio JSON-RPC)* | [ADR-014](decisions/ADR-014.md) |
 | `editor_core` | 3 | `core`, `world`, `assets`, `agent_control` | *(none — 100% GPU & UI free)* | [ADR-013](decisions/ADR-013.md) |
 | `app` | 3 | `core`, `platform`, `rhi`, `shader`, `world`, `assets`, `physics`, `audio`, `render`, `script`, `agent_control` | *(none — zero ImGui)* | [ADR-015](decisions/ADR-015.md) |
-| `editor` | 4 | `core`, `platform`, `rhi`, `world`, `assets`, `render`, `agent_control`, `app`, `editor_core` | Dear ImGui | [ADR-013](decisions/ADR-013.md) |
+| `editor` | 4 | `core`, `platform`, `rhi`, `shader`, `world`, `assets`, `render`, `agent_control`, `app`, `editor_core` | Dear ImGui | [ADR-013](decisions/ADR-013.md) |
 
 ---
 

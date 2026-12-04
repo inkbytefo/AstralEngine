@@ -310,3 +310,33 @@ function(astral_fetch_luau)
         endif()
     endforeach()
 endfunction()
+
+function(astral_fetch_imgui)
+    if(TARGET imgui)
+        return()
+    endif()
+    set(_imgui_tag "v1.91.8-docking")
+    _astral_declare_cached_git(imgui "https://github.com/ocornut/imgui.git" "${_imgui_tag}" "imgui.h")
+    FetchContent_GetProperties(imgui)
+    if(NOT imgui_POPULATED)
+        FetchContent_MakeAvailable(imgui)
+    endif()
+    set(_src_dir "${ASTRAL_DEPS_SRC_CACHE}/imgui-src")
+    if(EXISTS "${_src_dir}/imgui.h")
+        file(WRITE "${_src_dir}/.astral_fetch_tag" "${_imgui_tag}\n")
+    endif()
+    # Core platform/GPU-independent Dear ImGui only (zero Vulkan/SDL3 vendor backends — ADR-013).
+    add_library(imgui STATIC
+        "${_src_dir}/imgui.cpp"
+        "${_src_dir}/imgui_draw.cpp"
+        "${_src_dir}/imgui_tables.cpp"
+        "${_src_dir}/imgui_widgets.cpp"
+    )
+    target_compile_features(imgui PRIVATE cxx_std_20)
+    target_include_directories(imgui SYSTEM PUBLIC "${_src_dir}")
+    if(MSVC)
+        target_compile_options(imgui PRIVATE /W0)
+    else()
+        target_compile_options(imgui PRIVATE -w)
+    endif()
+endfunction()
