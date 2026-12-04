@@ -27,6 +27,8 @@ add_subdirectory(examples/phase1_sandbox)
 add_subdirectory(examples/phase2_lit_cube)
 add_subdirectory(examples/cornell_box)
 add_subdirectory(examples/integration_scene)
+add_subdirectory(tools/astral_cook)
+add_subdirectory(tools/astral_pack)
 
 # Export module dependency graph before registering guardrails.
 astral_write_module_graph()

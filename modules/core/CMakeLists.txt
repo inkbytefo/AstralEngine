@@ -5,6 +5,7 @@ astral_add_module(
         src/allocator.cpp
         src/asset_id.cpp
         src/clock.cpp
+        src/fs.cpp
         src/job_system.cpp
         src/json.cpp
         src/log.cpp
