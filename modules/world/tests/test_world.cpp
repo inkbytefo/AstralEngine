@@ -350,4 +350,227 @@ ASTRAL_TEST(world_commands_deferred_events_and_parallel_schedule) {
     ASTRAL_CHECK(second_world.entity_count() == 1U);
 }
 
+ASTRAL_TEST(world_slot_reservation_and_exact_spawn) {
+    using namespace astral::world;
+    World world;
+    const Entity parent = world.spawn();
+    const Entity child = world.spawn();
+    ASTRAL_CHECK(world.set_parent(child, parent));
+
+    ASTRAL_CHECK(world.despawn(parent, true));
+    ASTRAL_CHECK(!world.is_alive(parent));
+    ASTRAL_CHECK(!world.is_alive(child));
+    ASTRAL_CHECK(world.is_slot_reserved(parent));
+    ASTRAL_CHECK(world.is_slot_reserved(child));
+
+    // Normal spawn must skip reserved slots.
+    const Entity decoy = world.spawn();
+    ASTRAL_CHECK(decoy.index != parent.index);
+    ASTRAL_CHECK(decoy.index != child.index);
+
+    // Restoring reserved slots brings back exact (index, generation).
+    ASTRAL_CHECK(world.restore_reserved(parent));
+    ASTRAL_CHECK(world.restore_reserved(child));
+    ASTRAL_CHECK(world.is_alive(parent));
+    ASTRAL_CHECK(world.is_alive(child));
+    ASTRAL_CHECK(!world.is_slot_reserved(parent));
+    ASTRAL_CHECK(!world.is_slot_reserved(child));
+
+    // Releasing reserved slot returns it cleanly to freelist for reuse.
+    ASTRAL_CHECK(world.despawn(child, true));
+    world.release_reserved(child);
+    ASTRAL_CHECK(!world.is_slot_reserved(child));
+    const Entity reused = world.spawn();
+    ASTRAL_CHECK(reused.index == child.index);
+    ASTRAL_CHECK(reused.generation == child.generation + 1U);
+
+    // Exact sparse spawn leaves intermediate indices usable via normal spawn.
+    const Entity exact{5U, 3U};
+    ASTRAL_CHECK(world.spawn_at_exact(exact));
+    ASTRAL_CHECK(world.is_alive(exact));
+    ASTRAL_CHECK(!world.spawn_at_exact(exact));
+
+    const Entity fill = world.spawn();
+    ASTRAL_CHECK(fill.index != exact.index);
+    ASTRAL_CHECK(world.is_alive(fill));
+}
+
+ASTRAL_TEST(world_reserved_generation_and_sibling_order) {
+    using namespace astral::world;
+    World world;
+
+    // Blocking #3: generation-checked slot reservations and spawn_at_exact stale guard.
+    const Entity a = world.spawn();
+    ASTRAL_CHECK(world.despawn(a));
+    ASTRAL_CHECK(!world.spawn_at_exact(a));
+
+    const Entity b = world.spawn();
+    ASTRAL_CHECK(b.index == a.index && b.generation != a.generation);
+    ASTRAL_CHECK(world.despawn(b, true));
+    ASTRAL_CHECK(!world.is_slot_reserved(a));
+    ASTRAL_CHECK(world.is_slot_reserved(b));
+    ASTRAL_CHECK(!world.restore_reserved(a));
+    world.release_reserved(a);
+    ASTRAL_CHECK(world.is_slot_reserved(b));
+    ASTRAL_CHECK(world.restore_reserved(b));
+    ASTRAL_CHECK(world.is_alive(b));
+
+    // Blocking #5: set_parent_at preserves exact sibling ordering.
+    const Entity p = world.spawn();
+    const Entity c0 = world.spawn();
+    const Entity c1 = world.spawn();
+    const Entity c2 = world.spawn();
+    ASTRAL_CHECK(world.set_parent(c0, p));
+    ASTRAL_CHECK(world.set_parent(c1, p));
+    ASTRAL_CHECK(world.set_parent(c2, p));
+    ASTRAL_CHECK(world.clear_parent(c1));
+    ASTRAL_CHECK(world.set_parent_at(c1, p, 1U));
+    const auto* ch = world.get<Children>(p);
+    ASTRAL_REQUIRE(ch != nullptr && ch->list.size() == 3U);
+    ASTRAL_CHECK(ch->list[0] == c0 && ch->list[1] == c1 && ch->list[2] == c2);
+}
+
+namespace {
+struct EdgeFakeTypedComp {
+    int32_t a = 1;
+    int32_t b = 2;
+};
+} // namespace
+
+ASTRAL_REFLECT_STRUCT(EdgeFakeTypedComp, "EdgeFakeTypedComp", ASTRAL_FIELD(EdgeFakeTypedComp, a),
+                      ASTRAL_FIELD(EdgeFakeTypedComp, b));
+
+ASTRAL_TEST(world_v2_layout_guard_hook_reserve_and_preflight) {
+    using namespace astral::world;
+    World world;
+
+    // Blocking #1: incompatible 1-byte dynamic registration sharing reflected type_id must fail
+    // typed lookup rather than performing an out-of-bounds read.
+    ComponentMeta bad_meta{};
+    bad_meta.type_id = astral::core::TypeTraits<EdgeFakeTypedComp>::kId;
+    bad_meta.name = "WrongSizeDynamic";
+    bad_meta.size = 1U;
+    bad_meta.alignment = 1U;
+    bad_meta.is_trivially_relocatable = true;
+    const ComponentId bad_cid = world.register_dynamic_component(std::move(bad_meta));
+    ASTRAL_REQUIRE(bad_cid != kInvalidComponentId);
+    const Entity victim = world.spawn();
+    (void)world.add_raw(victim, bad_cid, nullptr);
+    ASTRAL_CHECK(world.get<EdgeFakeTypedComp>(victim) == nullptr);
+
+    // Blocking #2 & #9: re-entrant despawn from sibling hook honors outer subtree reservation,
+    // and normal despawn prevents future can_spawn_at_exact on retired slots.
+    struct HookTag {
+        Entity sibling{};
+    };
+    struct HookCtx {
+        int calls = 0;
+    } hctx;
+    world.set_hooks<HookTag>(ComponentHooks{
+        .on_despawn =
+            [](World& w, Entity, void* data, void* user) {
+                ++static_cast<HookCtx*>(user)->calls;
+                const Entity sib = static_cast<const HookTag*>(data)->sibling;
+                if (sib.is_valid() && w.is_alive(sib)) {
+                    (void)w.despawn(sib, false);
+                }
+            },
+        .user_data = &hctx,
+    });
+    const Entity parent = world.spawn();
+    const Entity c0 = world.spawn();
+    const Entity c1 = world.spawn();
+    ASTRAL_CHECK(world.set_parent(c0, parent));
+    ASTRAL_CHECK(world.set_parent(c1, parent));
+    (void)world.add<HookTag>(c0, HookTag{c1});
+    ASTRAL_CHECK(world.despawn(parent, true));
+    ASTRAL_CHECK(hctx.calls == 1);
+    ASTRAL_CHECK(world.is_slot_reserved(parent));
+    ASTRAL_CHECK(world.is_slot_reserved(c0));
+    ASTRAL_CHECK(world.is_slot_reserved(c1));
+    ASTRAL_CHECK(world.restore_reserved(c1));
+
+    ASTRAL_CHECK(world.despawn(victim));
+    ASTRAL_CHECK(!world.can_spawn_at_exact(victim));
+    ASTRAL_CHECK(world.can_spawn_at_exact(Entity{50U, 1U}));
+}
+
+ASTRAL_TEST(world_v3_despawn_sparse_purge_and_reparent_guard) {
+    using namespace astral::world;
+
+    struct SparseA {
+        int a = 1;
+    };
+    struct SparseB {
+        int b = 2;
+    };
+    World world;
+    (void)world.register_component<SparseA>(StoragePolicy::SparseSet);
+    (void)world.register_component<SparseB>(StoragePolicy::SparseSet);
+
+    const Entity other = world.spawn();
+    struct HookCtx {
+        bool add_succeeded = true;
+        bool reparent_succeeded = true;
+        Entity other{};
+    } hctx;
+    hctx.other = other;
+    world.set_hooks<SparseA>(ComponentHooks{
+        .on_despawn =
+            [](World& w, Entity e, void*, void* user) {
+                auto* ctx = static_cast<HookCtx*>(user);
+                ctx->add_succeeded = (w.add<SparseB>(e, SparseB{9}) != nullptr);
+                ctx->reparent_succeeded = w.set_parent(ctx->other, e);
+            },
+        .user_data = &hctx,
+    });
+
+    const Entity ent = world.spawn();
+    ASTRAL_REQUIRE(world.add<SparseA>(ent, SparseA{5}) != nullptr);
+    ASTRAL_CHECK(world.despawn(ent, true));
+    ASTRAL_CHECK(!hctx.add_succeeded);
+    ASTRAL_CHECK(!hctx.reparent_succeeded);
+    ASTRAL_CHECK(!world.has<ChildOf>(other));
+    ASTRAL_CHECK(world.restore_reserved(ent));
+    ASTRAL_CHECK(!world.has<SparseA>(ent));
+    ASTRAL_CHECK(!world.has<SparseB>(ent));
+}
+
+ASTRAL_TEST(world_v5_despawn_subtree_and_raw_child_of_guard) {
+    using namespace astral::world;
+
+    struct ChildHookTag {
+        int v = 0;
+    };
+    World world;
+    const Entity parent = world.spawn();
+    const Entity child = world.spawn();
+    const Entity outsider1 = world.spawn();
+    const Entity outsider2 = world.spawn();
+    ASTRAL_REQUIRE(world.set_parent(child, parent));
+
+    struct HookCtx {
+        Entity parent{};
+        Entity outsider1{};
+        Entity outsider2{};
+        bool set_parent_ok = true;
+    } ctx{parent, outsider1, outsider2, true};
+
+    world.set_hooks<ChildHookTag>(ComponentHooks{
+        .on_despawn =
+            [](World& w, Entity e, void*, void* user) {
+                auto* c = static_cast<HookCtx*>(user);
+                c->set_parent_ok = w.set_parent(c->outsider1, c->parent);
+                (void)w.add<ChildOf>(c->outsider2, ChildOf{e});
+            },
+        .user_data = &ctx,
+    });
+    ASTRAL_REQUIRE(world.add<ChildHookTag>(child, ChildHookTag{1}) != nullptr);
+    ASTRAL_CHECK(world.despawn(parent, false));
+    ASTRAL_CHECK(!ctx.set_parent_ok);
+    ASTRAL_CHECK(world.is_alive(outsider1) && !world.has<ChildOf>(outsider1));
+    ASTRAL_CHECK(world.is_alive(outsider2) && !world.has<ChildOf>(outsider2));
+    ASTRAL_CHECK(!world.is_alive(parent) && !world.is_alive(child));
+}
+
 ASTRAL_TEST_MAIN()

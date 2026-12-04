@@ -58,22 +58,6 @@ namespace {
     return sv;
 }
 
-[[nodiscard]] bool needs_main_thread(const CommandRegistry& registry, const RpcRequest& req) {
-    if (req.method == "tools/call") {
-        if (const auto* name_val = req.params.find("name"); name_val && name_val->is_string()) {
-            return registry.is_main_thread_method(name_val->as_string());
-        }
-        return false;
-    }
-    if (req.method == "resources/read") {
-        if (const auto* uri_val = req.params.find("uri"); uri_val && uri_val->is_string()) {
-            return uri_val->as_string() == "astral://world/entities";
-        }
-        return false;
-    }
-    return registry.is_main_thread_method(req.method);
-}
-
 [[nodiscard]] bool is_header_line(std::string_view line) noexcept {
     if (line.empty() || line.front() == '{' || line.front() == '[') {
         return false;
@@ -427,10 +411,11 @@ RpcResponse AgentServer::handle_raw_request(std::string_view json_text) {
                                  std::move(parsed.error()));
     }
     RpcRequest req = std::move(parsed.value());
-    if (!needs_main_thread(registry_, req)) {
-        const EngineStatusSnapshot snap = status_.read();
-        const RpcContext ctx{nullptr, nullptr, &snap, &registry_};
-        return registry_.dispatch(req, ctx);
+    const EngineStatusSnapshot snap = status_.read();
+    const RpcContext ctx{nullptr, nullptr, &snap, &registry_};
+    RpcResponse off_thread_resp;
+    if (registry_.try_dispatch_off_thread(req, ctx, off_thread_resp)) {
+        return off_thread_resp;
     }
     const uint32_t timeout_ms = impl_->request_timeout_ms.load(std::memory_order_acquire);
     return queue_->submit(std::move(req), timeout_ms);

@@ -24,22 +24,41 @@ namespace {
 
 } // namespace
 
-void CommandRegistry::register_method(MethodSpec spec, MethodHandler handler) {
+uint64_t CommandRegistry::register_method_with_id(MethodSpec spec, MethodHandler handler) {
     if (spec.name.empty() || !handler) {
-        return;
+        return 0U;
     }
     if (!spec.input_schema.is_object() || spec.input_schema.as_object()->empty()) {
         spec.input_schema = make_empty_schema();
     }
     std::scoped_lock lock(mutex_);
+    const uint64_t reg_id = next_registration_id_++;
     std::string key = spec.name;
-    methods_.insert_or_assign(std::move(key), Entry{std::move(spec), std::move(handler)});
+    methods_.insert_or_assign(std::move(key), Entry{std::move(spec), std::move(handler), reg_id});
+    return reg_id;
+}
+
+void CommandRegistry::register_method(MethodSpec spec, MethodHandler handler) {
+    (void)register_method_with_id(std::move(spec), std::move(handler));
 }
 
 bool CommandRegistry::unregister_method(std::string_view name) {
     std::scoped_lock lock(mutex_);
     const auto it = methods_.find(name);
     if (it == methods_.end()) {
+        return false;
+    }
+    methods_.erase(it);
+    return true;
+}
+
+bool CommandRegistry::unregister_method_if_id(std::string_view name, uint64_t registration_id) {
+    if (registration_id == 0U) {
+        return false;
+    }
+    std::scoped_lock lock(mutex_);
+    const auto it = methods_.find(name);
+    if (it == methods_.end() || it->second.registration_id != registration_id) {
         return false;
     }
     methods_.erase(it);
@@ -128,8 +147,8 @@ RpcResponse CommandRegistry::handle_mcp_tools_list(const RpcRequest& req) const 
     return RpcResponse::ok(req.id, core::JsonValue(std::move(res)));
 }
 
-RpcResponse CommandRegistry::handle_mcp_tools_call(const RpcRequest& req,
-                                                   const RpcContext& ctx) const {
+RpcResponse CommandRegistry::handle_mcp_tools_call(const RpcRequest& req, const RpcContext& ctx,
+                                                   const Entry* preloaded) const {
     const auto* name_val = req.params.find("name");
     if (!name_val || !name_val->is_string() || name_val->as_string().empty()) {
         return RpcResponse::fail(
@@ -137,7 +156,9 @@ RpcResponse CommandRegistry::handle_mcp_tools_call(const RpcRequest& req,
     }
 
     Entry entry;
-    if (!find_entry(name_val->as_string(), entry)) {
+    if (preloaded != nullptr) {
+        entry = *preloaded;
+    } else if (!find_entry(name_val->as_string(), entry)) {
         return RpcResponse::fail(
             req.id, RpcError::make(RpcErrorCode::kMethodNotFound,
                                    "Unknown tool: " + std::string(name_val->as_string())));
@@ -210,8 +231,8 @@ RpcResponse CommandRegistry::handle_mcp_resources_list(const RpcRequest& req) co
     return RpcResponse::ok(req.id, core::JsonValue(std::move(out)));
 }
 
-RpcResponse CommandRegistry::handle_mcp_resources_read(const RpcRequest& req,
-                                                       const RpcContext& ctx) const {
+RpcResponse CommandRegistry::handle_mcp_resources_read(const RpcRequest& req, const RpcContext& ctx,
+                                                       const Entry* preloaded) const {
     const auto* uri_val = req.params.find("uri");
     if (!uri_val || !uri_val->is_string() || uri_val->as_string().empty()) {
         return RpcResponse::fail(
@@ -229,7 +250,9 @@ RpcResponse CommandRegistry::handle_mcp_resources_read(const RpcRequest& req,
             RpcError::make(RpcErrorCode::kNotFound, "Unknown resource URI: " + std::string(uri)));
     }
     Entry entry;
-    if (!find_entry(mapped_method, entry)) {
+    if (preloaded != nullptr) {
+        entry = *preloaded;
+    } else if (!find_entry(mapped_method, entry)) {
         return RpcResponse::fail(
             req.id, RpcError::make(RpcErrorCode::kNotReady, "Backing method unavailable"));
     }
@@ -255,6 +278,136 @@ RpcResponse CommandRegistry::handle_mcp_resources_read(const RpcRequest& req,
     core::JsonValue::Object out;
     out.emplace("contents", core::JsonValue(std::move(contents)));
     return RpcResponse::ok(req.id, core::JsonValue(std::move(out)));
+}
+
+RpcResponse CommandRegistry::dispatch_direct_entry(const RpcRequest& request, const RpcContext& ctx,
+                                                   const Entry& entry) const {
+    try {
+        auto result = entry.handler(request.params, ctx);
+        if (!request.has_id) {
+            return RpcResponse::notification_ack();
+        }
+        if (!result) {
+            return RpcResponse::fail(request.id, std::move(result.error()));
+        }
+        return RpcResponse::ok(request.id, std::move(result.value()));
+    } catch (const std::exception& ex) {
+        if (!request.has_id) {
+            return RpcResponse::notification_ack();
+        }
+        return RpcResponse::fail(request.id,
+                                 RpcError::make(RpcErrorCode::kInternalError, ex.what()));
+    } catch (...) {
+        if (!request.has_id) {
+            return RpcResponse::notification_ack();
+        }
+        return RpcResponse::fail(request.id,
+                                 RpcError::make(RpcErrorCode::kInternalError, "Unknown exception"));
+    }
+}
+
+bool CommandRegistry::try_dispatch_tools_call_off_thread(const RpcRequest& request,
+                                                         const RpcContext& ctx,
+                                                         RpcResponse& out_response) const {
+    const auto* name_val = request.params.find("name");
+    if (!name_val || !name_val->is_string() || name_val->as_string().empty()) {
+        out_response =
+            request.has_id
+                ? RpcResponse::fail(request.id, RpcError::make(RpcErrorCode::kInvalidParams,
+                                                               "tools/call requires string 'name'"))
+                : RpcResponse::notification_ack();
+        return true;
+    }
+    Entry entry;
+    if (!find_entry(name_val->as_string(), entry)) {
+        out_response = request.has_id
+                           ? RpcResponse::fail(
+                                 request.id, RpcError::make(RpcErrorCode::kMethodNotFound,
+                                                            "Unknown tool: " +
+                                                                std::string(name_val->as_string())))
+                           : RpcResponse::notification_ack();
+        return true;
+    }
+    if (entry.spec.main_thread) {
+        return false;
+    }
+    RpcResponse resp = handle_mcp_tools_call(request, ctx, &entry);
+    out_response = request.has_id ? std::move(resp) : RpcResponse::notification_ack();
+    return true;
+}
+
+bool CommandRegistry::try_dispatch_resources_read_off_thread(const RpcRequest& request,
+                                                             const RpcContext& ctx,
+                                                             RpcResponse& out_response) const {
+    const auto* uri_val = request.params.find("uri");
+    if (!uri_val || !uri_val->is_string() || uri_val->as_string().empty()) {
+        out_response =
+            request.has_id
+                ? RpcResponse::fail(request.id, RpcError::make(RpcErrorCode::kInvalidParams,
+                                                               "resources/read requires 'uri'"))
+                : RpcResponse::notification_ack();
+        return true;
+    }
+    const std::string_view uri = uri_val->as_string();
+    std::string_view mapped;
+    if (uri == "astral://engine/status") {
+        mapped = "engine.status";
+    } else if (uri == "astral://world/entities") {
+        mapped = "world.list_entities";
+    } else {
+        out_response = request.has_id
+                           ? RpcResponse::fail(request.id, RpcError::make(RpcErrorCode::kNotFound,
+                                                                          "Unknown resource URI: " +
+                                                                              std::string(uri)))
+                           : RpcResponse::notification_ack();
+        return true;
+    }
+    Entry entry;
+    if (!find_entry(mapped, entry)) {
+        out_response =
+            request.has_id
+                ? RpcResponse::fail(request.id, RpcError::make(RpcErrorCode::kNotReady,
+                                                               "Backing method unavailable"))
+                : RpcResponse::notification_ack();
+        return true;
+    }
+    if (entry.spec.main_thread) {
+        return false;
+    }
+    RpcResponse resp = handle_mcp_resources_read(request, ctx, &entry);
+    out_response = request.has_id ? std::move(resp) : RpcResponse::notification_ack();
+    return true;
+}
+
+bool CommandRegistry::try_dispatch_off_thread(const RpcRequest& request, const RpcContext& ctx,
+                                              RpcResponse& out_response) const {
+    if (request.method == "notifications/initialized" || request.method == "initialize" ||
+        request.method == "ping" || request.method == "tools/list" ||
+        request.method == "resources/list") {
+        out_response = dispatch(request, ctx);
+        return true;
+    }
+    if (request.method == "tools/call") {
+        return try_dispatch_tools_call_off_thread(request, ctx, out_response);
+    }
+    if (request.method == "resources/read") {
+        return try_dispatch_resources_read_off_thread(request, ctx, out_response);
+    }
+
+    Entry entry;
+    if (!find_entry(request.method, entry)) {
+        out_response = request.has_id
+                           ? RpcResponse::fail(
+                                 request.id, RpcError::make(RpcErrorCode::kMethodNotFound,
+                                                            "Method not found: " + request.method))
+                           : RpcResponse::notification_ack();
+        return true;
+    }
+    if (entry.spec.main_thread) {
+        return false;
+    }
+    out_response = dispatch_direct_entry(request, ctx, entry);
+    return true;
 }
 
 RpcResponse CommandRegistry::dispatch(const RpcRequest& request, const RpcContext& ctx) const {
@@ -292,29 +445,7 @@ RpcResponse CommandRegistry::dispatch(const RpcRequest& request, const RpcContex
         return RpcResponse::fail(request.id, RpcError::make(RpcErrorCode::kMethodNotFound,
                                                             "Method not found: " + request.method));
     }
-
-    try {
-        auto result = entry.handler(request.params, ctx);
-        if (!request.has_id) {
-            return RpcResponse::notification_ack();
-        }
-        if (!result) {
-            return RpcResponse::fail(request.id, std::move(result.error()));
-        }
-        return RpcResponse::ok(request.id, std::move(result.value()));
-    } catch (const std::exception& ex) {
-        if (!request.has_id) {
-            return RpcResponse::notification_ack();
-        }
-        return RpcResponse::fail(request.id,
-                                 RpcError::make(RpcErrorCode::kInternalError, ex.what()));
-    } catch (...) {
-        if (!request.has_id) {
-            return RpcResponse::notification_ack();
-        }
-        return RpcResponse::fail(request.id,
-                                 RpcError::make(RpcErrorCode::kInternalError, "Unknown exception"));
-    }
+    return dispatch_direct_entry(request, ctx, entry);
 }
 
 void register_builtin_engine_methods(CommandRegistry& registry) {

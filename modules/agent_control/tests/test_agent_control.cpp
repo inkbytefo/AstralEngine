@@ -403,4 +403,85 @@ ASTRAL_TEST(agent_tcp_marshaling_idle_timeout_limits_and_restart) {
     ASTRAL_CHECK(!server.is_running());
 }
 
+ASTRAL_TEST(agent_control_v3_try_dispatch_off_thread) {
+    using namespace astral;
+    using namespace astral::agent_control;
+
+    CommandRegistry reg;
+    int off_calls = 0;
+    int main_calls = 0;
+    reg.register_method(
+        MethodSpec{"test.off", "off thread", core::JsonValue::Object{}, false},
+        [&](const core::JsonValue&, const RpcContext&) -> core::Result<core::JsonValue, RpcError> {
+            ++off_calls;
+            return core::JsonValue(core::JsonValue::Object{{"ok", true}});
+        });
+    reg.register_method(
+        MethodSpec{"test.main", "main thread", core::JsonValue::Object{}, true},
+        [&](const core::JsonValue&, const RpcContext&) -> core::Result<core::JsonValue, RpcError> {
+            ++main_calls;
+            return core::JsonValue(core::JsonValue::Object{{"ok", true}});
+        });
+
+    world::World w;
+    core::TypeRegistry types;
+    const RpcContext ctx{&w, &types, nullptr, &reg};
+    RpcResponse resp{};
+
+    RpcRequest req_main{core::JsonValue(1), "test.main", core::JsonValue::Object{}, true};
+    ASTRAL_CHECK(!reg.try_dispatch_off_thread(req_main, ctx, resp));
+    RpcRequest mcp_main{
+        core::JsonValue(2), "tools/call",
+        core::JsonValue(core::JsonValue::Object{{"name", "test.main"}, {"arguments", {}}}), true};
+    ASTRAL_CHECK(!reg.try_dispatch_off_thread(mcp_main, ctx, resp));
+    ASTRAL_CHECK(main_calls == 0);
+
+    RpcRequest req_off{core::JsonValue(3), "test.off", core::JsonValue::Object{}, true};
+    ASTRAL_CHECK(reg.try_dispatch_off_thread(req_off, ctx, resp));
+    ASTRAL_CHECK(!resp.is_error);
+    RpcRequest mcp_off{
+        core::JsonValue(4), "tools/call",
+        core::JsonValue(core::JsonValue::Object{{"name", "test.off"}, {"arguments", {}}}), true};
+    ASTRAL_CHECK(reg.try_dispatch_off_thread(mcp_off, ctx, resp));
+    ASTRAL_CHECK(!resp.is_error);
+    ASTRAL_CHECK(off_calls == 2);
+
+    RpcRequest req_missing{core::JsonValue(5), "test.missing", core::JsonValue::Object{}, true};
+    ASTRAL_CHECK(reg.try_dispatch_off_thread(req_missing, ctx, resp));
+    ASTRAL_CHECK(resp.is_error);
+    ASTRAL_CHECK(resp.error.code == RpcErrorCode::kMethodNotFound);
+
+    // NOTE #3: Off-thread tools/call notification preserves handler side effects.
+    RpcRequest notify_off{
+        core::JsonValue(nullptr), "tools/call",
+        core::JsonValue(core::JsonValue::Object{{"name", "test.off"}, {"arguments", {}}}), false};
+    ASTRAL_CHECK(reg.try_dispatch_off_thread(notify_off, ctx, resp));
+    ASTRAL_CHECK(resp.is_notification_ack);
+    ASTRAL_CHECK(off_calls == 3);
+
+    // Blocking #7: resources/read returns kNotReady on missing backing method without re-lookup
+    // race, yields false when registered main_thread=true, and succeeds when main_thread=false.
+    RpcRequest res_read{
+        core::JsonValue(6), "resources/read",
+        core::JsonValue(core::JsonValue::Object{{"uri", "astral://world/entities"}}), true};
+    ASTRAL_CHECK(reg.try_dispatch_off_thread(res_read, ctx, resp));
+    ASTRAL_CHECK(resp.is_error && resp.error.code == RpcErrorCode::kNotReady);
+
+    reg.register_method(
+        MethodSpec{"world.list_entities", "entities", core::JsonValue::Object{}, true},
+        [](const core::JsonValue&, const RpcContext&) -> core::Result<core::JsonValue, RpcError> {
+            return core::JsonValue(core::JsonValue::Object{{"entities", core::JsonValue::Array{}}});
+        });
+    ASTRAL_CHECK(!reg.try_dispatch_off_thread(res_read, ctx, resp));
+
+    reg.register_method(
+        MethodSpec{"world.list_entities", "entities", core::JsonValue::Object{}, false},
+        [](const core::JsonValue&, const RpcContext&) -> core::Result<core::JsonValue, RpcError> {
+            return core::JsonValue(core::JsonValue::Object{{"entities", core::JsonValue::Array{}}});
+        });
+    ASTRAL_CHECK(reg.try_dispatch_off_thread(res_read, ctx, resp));
+    ASTRAL_CHECK(!resp.is_error);
+    ASTRAL_CHECK(resp.result.find("contents") != nullptr);
+}
+
 ASTRAL_TEST_MAIN()

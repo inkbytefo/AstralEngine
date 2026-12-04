@@ -1,24 +1,28 @@
 #include "astral/world/world.hpp"
 
 #include <algorithm>
-#include <atomic>
+#include <chrono>
+#include <cstdint>
+#include <random>
 
 namespace astral::world {
 
 namespace {
 
-[[nodiscard]] WorldId allocate_world_id() noexcept {
-    static std::atomic<WorldId> counter{1U};
-    WorldId cur = counter.load(std::memory_order_relaxed);
-    while (true) {
-        WorldId next = cur + 1U;
-        if (next == 0U) {
-            next = 1U;
-        }
-        if (counter.compare_exchange_weak(cur, next, std::memory_order_relaxed)) {
-            return cur == 0U ? 1U : cur;
-        }
-    }
+[[nodiscard]] WorldId generate_world_id(const void* instance_addr) noexcept {
+    uint64_t x = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(instance_addr));
+    x ^= static_cast<uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count());
+    try {
+        std::random_device rd;
+        const uint64_t hi = static_cast<uint64_t>(rd());
+        const uint64_t lo = static_cast<uint64_t>(rd());
+        x ^= (hi << 32U) | lo;
+    } catch (...) {}
+    x = (x ^ (x >> 30U)) * 0xBF58476D1CE4E5B9ULL;
+    x = (x ^ (x >> 27U)) * 0x94D049BB133111EBULL;
+    x = x ^ (x >> 31U);
+    const WorldId id = static_cast<WorldId>((x ^ (x >> 32U)) & 0xFFFFFFFFULL);
+    return (id == 0U || id == 0xFFFFFFFEU) ? 1U : id;
 }
 
 [[nodiscard]] uint64_t hash_signature(const std::vector<ComponentId>& sig) noexcept {
@@ -33,7 +37,7 @@ namespace {
 } // namespace
 
 World::World(core::IAllocator* allocator, WorldId explicit_id)
-    : world_id_(explicit_id != 0U ? explicit_id : allocate_world_id()) {
+    : world_id_(explicit_id != 0U ? explicit_id : generate_world_id(this)) {
     if (allocator) {
         allocator_ = allocator;
     } else {
@@ -114,86 +118,13 @@ Entity World::spawn() {
     rec.row = static_cast<uint32_t>(root_arch.entities.size());
     rec.alive = true;
     rec.despawning = false;
+    rec.reserved = false;
+    rec.reserve_pending = false;
+    rec.reserved_generation = Entity::kInvalidGeneration;
+    rec.ever_spawned = true;
     root_arch.entities.push_back(entity);
     ++alive_count_;
     return entity;
-}
-
-bool World::despawn(Entity entity) {
-    if (!is_alive(entity) || entities_[entity.index].despawning) {
-        return false;
-    }
-    std::vector<Entity> to_destroy;
-    collect_subtree(entity, to_destroy);
-    detach_from_current_parent(entity);
-
-    // Destroy children before parents; snapshot component IDs and re-resolve live slots across
-    // hooks so re-entrant spawn/add/remove/despawn never causes UAF or freelist cycles.
-    for (auto it = to_destroy.rbegin(); it != to_destroy.rend(); ++it) {
-        const Entity cur = *it;
-        if (!is_alive(cur) || entities_[cur.index].despawning) {
-            continue;
-        }
-        entities_[cur.index].despawning = true;
-
-        std::vector<ComponentId> table_cids =
-            archetypes_[entities_[cur.index].archetype_id]->signature;
-        for (const ComponentId cid : table_cids) {
-            const ComponentHooks hooks = components_[cid].hooks;
-            if (hooks.on_despawn && is_alive(cur)) {
-                const EntityRecord& r = entities_[cur.index];
-                if (BlobColumn* col = archetypes_[r.archetype_id]->find_column(cid)) {
-                    hooks.on_despawn(*this, cur, col->at(r.row), hooks.user_data);
-                }
-            }
-        }
-
-        std::vector<ComponentId> sparse_cids;
-        for (const auto& [cid, ss] : sparse_sets_) {
-            if (ss->contains(cur)) {
-                sparse_cids.push_back(cid);
-            }
-        }
-        for (const ComponentId cid : sparse_cids) {
-            SparseSetStorage* ss = find_sparse_set(cid);
-            if (!ss || !ss->contains(cur)) {
-                continue;
-            }
-            const ComponentHooks hooks = components_[cid].hooks;
-            if (hooks.on_despawn) {
-                hooks.on_despawn(*this, cur, ss->get(cur), hooks.user_data);
-            }
-            if (SparseSetStorage* ss_after = find_sparse_set(cid)) {
-                ss_after->remove(cur);
-            }
-        }
-
-        // Re-fetch record and archetype right before swap-remove (hooks may have migrated cur).
-        EntityRecord& rec = entities_[cur.index];
-        Archetype& arch = *archetypes_[rec.archetype_id];
-        const uint32_t row = rec.row;
-        const uint32_t last_row = static_cast<uint32_t>(arch.entities.size() - 1U);
-        if (row != last_row) {
-            const Entity moved = arch.entities[last_row];
-            arch.entities[row] = moved;
-            entities_[moved.index].row = row;
-        }
-        arch.entities.pop_back();
-        for (BlobColumn& col : arch.columns) {
-            col.swap_remove(row);
-        }
-
-        rec.alive = false;
-        rec.despawning = false;
-        ++rec.generation;
-        if (rec.generation == Entity::kInvalidGeneration) {
-            rec.generation = 1U;
-        }
-        rec.next_free = free_head_;
-        free_head_ = cur.index;
-        --alive_count_;
-    }
-    return true;
 }
 
 bool World::is_alive(Entity entity) const noexcept {
@@ -232,7 +163,20 @@ ComponentId World::register_dynamic_component(ComponentMeta meta) {
             const ComponentMeta& ex = components_[it->second];
             if (ex.size != meta.size || ex.alignment != meta.alignment ||
                 ex.policy != meta.policy ||
-                ex.is_trivially_relocatable != meta.is_trivially_relocatable) {
+                ex.is_trivially_relocatable != meta.is_trivially_relocatable ||
+                (meta.type_id != 0U && ex.type_id != 0U && ex.type_id != meta.type_id)) {
+                return kInvalidComponentId;
+            }
+            return it->second;
+        }
+    }
+    if (meta.type_id != 0U) {
+        if (const auto it = type_id_to_cid_.find(meta.type_id); it != type_id_to_cid_.end()) {
+            const ComponentMeta& ex = components_[it->second];
+            if (ex.size != meta.size || ex.alignment != meta.alignment ||
+                ex.policy != meta.policy ||
+                ex.is_trivially_relocatable != meta.is_trivially_relocatable ||
+                (!meta.name.empty() && ex.name != meta.name)) {
                 return kInvalidComponentId;
             }
             return it->second;
@@ -421,7 +365,7 @@ void* World::add_sparse_impl(Entity entity, ComponentId cid, const ComponentMeta
 }
 
 void* World::add_impl(Entity entity, ComponentId cid, void* src, bool move_src) {
-    if (!is_alive(entity) || cid >= components_.size()) {
+    if (!is_alive(entity) || entities_[entity.index].despawning || cid >= components_.size()) {
         return nullptr;
     }
     const ComponentMeta meta_copy = components_[cid];

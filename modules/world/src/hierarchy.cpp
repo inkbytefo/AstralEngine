@@ -2,6 +2,7 @@
 #include "astral/world/world.hpp"
 
 #include <algorithm>
+#include <limits>
 #include <unordered_set>
 #include <vector>
 
@@ -29,7 +30,8 @@ void World::on_child_of_added(World& w, Entity child, void* comp, void*) {
     }
     const Entity parent = static_cast<const ChildOf*>(comp)->parent;
     const BoolGuard guard(w.in_hierarchy_op_);
-    if (!w.is_alive(parent) || parent == child || w.is_ancestor_of(child, parent)) {
+    if (!w.is_alive(parent) || w.entities_[parent.index].despawning ||
+        w.entities_[child.index].despawning || parent == child || w.is_ancestor_of(child, parent)) {
         w.remove<ChildOf>(child);
         w.remove<HierarchyDepth>(child);
         return;
@@ -37,6 +39,11 @@ void World::on_child_of_added(World& w, Entity child, void* comp, void*) {
     auto* children = w.get_mut<Children>(parent);
     if (!children) {
         children = w.add<Children>(parent, Children{});
+    }
+    if (!children) {
+        w.remove<ChildOf>(child);
+        w.remove<HierarchyDepth>(child);
+        return;
     }
     if (std::find(children->list.begin(), children->list.end(), child) == children->list.end()) {
         children->list.push_back(child);
@@ -136,21 +143,50 @@ void World::collect_subtree(Entity root, std::vector<Entity>& out) const {
 }
 
 bool World::set_parent(Entity child, Entity parent) {
-    if (!is_alive(child) || !is_alive(parent) || child == parent) {
+    return set_parent_at(child, parent, std::numeric_limits<size_t>::max());
+}
+
+bool World::set_parent_at(Entity child, Entity parent, size_t sibling_index) {
+    if (!is_alive(child) || !is_alive(parent) || entities_[child.index].despawning ||
+        entities_[parent.index].despawning || child == parent) {
         return false;
     }
     if (is_ancestor_of(child, parent)) {
         return false;
     }
     const BoolGuard guard(in_hierarchy_op_);
-    detach_from_current_parent(child);
+    const auto* old_co = get<ChildOf>(child);
+    const Entity old_parent = old_co ? old_co->parent : Entity{};
 
-    add<ChildOf>(child, ChildOf{parent});
     auto* children = get_mut<Children>(parent);
     if (!children) {
         children = add<Children>(parent, Children{});
     }
-    children->list.push_back(child);
+    if (!children) {
+        return false;
+    }
+    if (old_parent != parent) {
+        children->list.reserve(children->list.size() + 1U);
+        if (!old_co) {
+            if (!add<ChildOf>(child, ChildOf{parent})) {
+                return false;
+            }
+        } else {
+            get_mut<ChildOf>(child)->parent = parent;
+        }
+        if (old_parent.is_valid()) {
+            if (auto* old_children = get_mut<Children>(old_parent)) {
+                auto& ol = old_children->list;
+                ol.erase(std::remove(ol.begin(), ol.end(), child), ol.end());
+            }
+        }
+        children = get_mut<Children>(parent);
+    } else {
+        auto& nl = children->list;
+        nl.erase(std::remove(nl.begin(), nl.end(), child), nl.end());
+    }
+    const size_t clamped = std::min(sibling_index, children->list.size());
+    children->list.insert(children->list.begin() + static_cast<ptrdiff_t>(clamped), child);
 
     uint16_t parent_depth = 0U;
     if (const auto* pd = get<HierarchyDepth>(parent)) {
@@ -161,7 +197,7 @@ bool World::set_parent(Entity child, Entity parent) {
 }
 
 bool World::clear_parent(Entity child) {
-    if (!is_alive(child) || !has<ChildOf>(child)) {
+    if (!is_alive(child) || entities_[child.index].despawning || !has<ChildOf>(child)) {
         return false;
     }
     const BoolGuard guard(in_hierarchy_op_);

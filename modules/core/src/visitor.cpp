@@ -1,6 +1,7 @@
 #include "astral/core/visitor.hpp"
 
 #include <charconv>
+#include <cmath>
 #include <cstring>
 #include <limits>
 
@@ -84,51 +85,116 @@ int64_t read_int_bytes(const void* ptr) noexcept {
 }
 
 template <typename Int>
-void write_int_bytes(void* ptr, int64_t raw) noexcept {
+[[nodiscard]] bool write_int_bytes(void* ptr, int64_t raw) noexcept {
+    if (raw < static_cast<int64_t>(std::numeric_limits<Int>::min()) ||
+        raw > static_cast<int64_t>(std::numeric_limits<Int>::max())) {
+        return false;
+    }
     const auto val = static_cast<Int>(raw);
     std::memcpy(ptr, &val, sizeof(Int));
+    return true;
 }
 
-bool visit_enum_field(Visitor& visitor, const FieldDesc& f, void* ptr) {
+[[nodiscard]] bool enum_value_declared(const TypeDescriptor* etd, int64_t raw) noexcept {
+    if (!etd || etd->enum_entries.empty()) {
+        return true;
+    }
+    for (const EnumEntry& e : etd->enum_entries) {
+        if (e.value == raw) {
+            return true;
+        }
+    }
+    return false;
+}
+
+[[nodiscard]] bool enum_value_declared_u64(const TypeDescriptor* etd, uint64_t raw) noexcept {
+    if (!etd || etd->enum_entries.empty()) {
+        return true;
+    }
+    for (const EnumEntry& e : etd->enum_entries) {
+        if (static_cast<uint64_t>(e.value) == raw) {
+            return true;
+        }
+    }
+    return false;
+}
+
+[[nodiscard]] bool read_narrow_enum(const FieldDesc& f, const void* ptr, int64_t& out) noexcept {
+    if (f.size == 1U) {
+        out = f.is_signed_enum ? read_int_bytes<int8_t>(ptr) : read_int_bytes<uint8_t>(ptr);
+        return true;
+    }
+    if (f.size == 2U) {
+        out = f.is_signed_enum ? read_int_bytes<int16_t>(ptr) : read_int_bytes<uint16_t>(ptr);
+        return true;
+    }
+    if (f.size == 4U) {
+        out = f.is_signed_enum ? read_int_bytes<int32_t>(ptr) : read_int_bytes<uint32_t>(ptr);
+        return true;
+    }
+    if (f.size == 8U) {
+        out = read_int_bytes<int64_t>(ptr);
+        return true;
+    }
+    return false;
+}
+
+[[nodiscard]] bool write_narrow_enum(const FieldDesc& f, void* ptr, int64_t raw) noexcept {
+    if (f.size == 1U) {
+        return f.is_signed_enum ? write_int_bytes<int8_t>(ptr, raw)
+                                : write_int_bytes<uint8_t>(ptr, raw);
+    }
+    if (f.size == 2U) {
+        return f.is_signed_enum ? write_int_bytes<int16_t>(ptr, raw)
+                                : write_int_bytes<uint16_t>(ptr, raw);
+    }
+    if (f.size == 4U) {
+        return f.is_signed_enum ? write_int_bytes<int32_t>(ptr, raw)
+                                : write_int_bytes<uint32_t>(ptr, raw);
+    }
+    if (f.size == 8U) {
+        if (!f.is_signed_enum && raw < 0) {
+            return false;
+        }
+        return write_int_bytes<int64_t>(ptr, raw);
+    }
+    return false;
+}
+
+bool visit_enum_field(Visitor& visitor, const FieldDesc& f, void* ptr, const TypeRegistry* reg) {
+    const TypeDescriptor* etd = reg ? reg->find(f.field_type_id) : nullptr;
+    if (f.size == 8U && !f.is_signed_enum) {
+        uint64_t uval = 0U;
+        if (!visitor.is_reading()) {
+            std::memcpy(&uval, ptr, sizeof(uint64_t));
+            if (visitor.strict_enum_validation() && !enum_value_declared_u64(etd, uval)) {
+                return false;
+            }
+        }
+        const bool ok = visitor.visit_u64(f.name, uval);
+        if (visitor.is_reading()) {
+            if (!ok || (visitor.strict_enum_validation() && !enum_value_declared_u64(etd, uval))) {
+                return false;
+            }
+            std::memcpy(ptr, &uval, sizeof(uint64_t));
+        }
+        return ok;
+    }
     int64_t raw = 0;
     if (!visitor.is_reading()) {
-        if (f.size == 1U) {
-            raw = f.is_signed_enum ? read_int_bytes<int8_t>(ptr) : read_int_bytes<uint8_t>(ptr);
-        } else if (f.size == 2U) {
-            raw = f.is_signed_enum ? read_int_bytes<int16_t>(ptr) : read_int_bytes<uint16_t>(ptr);
-        } else if (f.size == 4U) {
-            raw = f.is_signed_enum ? read_int_bytes<int32_t>(ptr) : read_int_bytes<uint32_t>(ptr);
-        } else if (f.size == 8U) {
-            raw = read_int_bytes<int64_t>(ptr);
-        } else {
+        if (!read_narrow_enum(f, ptr, raw)) {
+            return false;
+        }
+        if (visitor.strict_enum_validation() && !enum_value_declared(etd, raw)) {
             return false;
         }
     }
     const bool ok = visitor.visit_i64(f.name, raw);
-    if (visitor.is_reading() && ok) {
-        if (f.size == 1U) {
-            if (f.is_signed_enum) {
-                write_int_bytes<int8_t>(ptr, raw);
-            } else {
-                write_int_bytes<uint8_t>(ptr, raw);
-            }
-        } else if (f.size == 2U) {
-            if (f.is_signed_enum) {
-                write_int_bytes<int16_t>(ptr, raw);
-            } else {
-                write_int_bytes<uint16_t>(ptr, raw);
-            }
-        } else if (f.size == 4U) {
-            if (f.is_signed_enum) {
-                write_int_bytes<int32_t>(ptr, raw);
-            } else {
-                write_int_bytes<uint32_t>(ptr, raw);
-            }
-        } else if (f.size == 8U) {
-            write_int_bytes<int64_t>(ptr, raw);
-        } else {
+    if (visitor.is_reading()) {
+        if (!ok || (visitor.strict_enum_validation() && !enum_value_declared(etd, raw))) {
             return false;
         }
+        return write_narrow_enum(f, ptr, raw);
     }
     return ok;
 }
@@ -191,7 +257,7 @@ bool Visitor::visit_reflected(const TypeDescriptor& desc, void* instance, const 
             field_ok = visit_asset_id(f.name, *static_cast<AssetId*>(ptr));
             break;
         case FieldKind::Enum:
-            field_ok = visit_enum_field(*this, f, ptr);
+            field_ok = visit_enum_field(*this, f, ptr, reg);
             break;
         case FieldKind::Struct: {
             const TypeDescriptor* nested = reg ? reg->find(f.field_type_id) : nullptr;
@@ -248,10 +314,16 @@ bool JsonWriteVisitor::visit_u64(std::string_view key, uint64_t& v) {
     return true;
 }
 bool JsonWriteVisitor::visit_f32(std::string_view key, float& v) {
+    if (!std::isfinite(v)) {
+        return false;
+    }
     set_field(key, JsonValue(static_cast<double>(v)));
     return true;
 }
 bool JsonWriteVisitor::visit_f64(std::string_view key, double& v) {
+    if (!std::isfinite(v)) {
+        return false;
+    }
     set_field(key, JsonValue(v));
     return true;
 }
@@ -301,10 +373,14 @@ bool JsonReadVisitor::visit_bool(std::string_view key, bool& v) {
 }
 bool JsonReadVisitor::visit_i32(std::string_view key, int32_t& v) {
     const JsonValue* found = lookup(key);
-    if (!found || !found->is_number()) {
+    if (!found || !found->is_int()) {
         return false;
     }
-    v = static_cast<int32_t>(found->as_int());
+    const int64_t ival = found->as_int();
+    if (ival < std::numeric_limits<int32_t>::min() || ival > std::numeric_limits<int32_t>::max()) {
+        return false;
+    }
+    v = static_cast<int32_t>(ival);
     return true;
 }
 bool JsonReadVisitor::visit_u32(std::string_view key, uint32_t& v) {
@@ -360,7 +436,11 @@ bool JsonReadVisitor::visit_f32(std::string_view key, float& v) {
     if (!found || !found->is_number()) {
         return false;
     }
-    v = static_cast<float>(found->as_double());
+    const double d = found->as_double();
+    if (!std::isfinite(d) || std::abs(d) > static_cast<double>(std::numeric_limits<float>::max())) {
+        return false;
+    }
+    v = static_cast<float>(d);
     return true;
 }
 bool JsonReadVisitor::visit_f64(std::string_view key, double& v) {
@@ -368,7 +448,11 @@ bool JsonReadVisitor::visit_f64(std::string_view key, double& v) {
     if (!found || !found->is_number()) {
         return false;
     }
-    v = found->as_double();
+    const double d = found->as_double();
+    if (!std::isfinite(d)) {
+        return false;
+    }
+    v = d;
     return true;
 }
 bool JsonReadVisitor::visit_string(std::string_view key, std::string& v) {
@@ -395,7 +479,8 @@ void JsonReadVisitor::end_object() {
 
 // --- BinaryWriteVisitor / BinaryReadVisitor ---
 
-BinaryWriteVisitor::BinaryWriteVisitor(uint32_t version) {
+BinaryWriteVisitor::BinaryWriteVisitor(uint32_t version, bool strict_enums)
+    : strict_enums_(strict_enums) {
     const uint32_t magic = kMagic;
     write_raw(&magic, sizeof(magic));
     write_raw(&version, sizeof(version));
@@ -428,10 +513,16 @@ bool BinaryWriteVisitor::visit_u64(std::string_view, uint64_t& v) {
     return true;
 }
 bool BinaryWriteVisitor::visit_f32(std::string_view, float& v) {
+    if (strict_enums_ && !std::isfinite(v)) {
+        return false;
+    }
     write_raw(&v, sizeof(v));
     return true;
 }
 bool BinaryWriteVisitor::visit_f64(std::string_view, double& v) {
+    if (strict_enums_ && !std::isfinite(v)) {
+        return false;
+    }
     write_raw(&v, sizeof(v));
     return true;
 }
@@ -448,7 +539,8 @@ bool BinaryWriteVisitor::begin_object(std::string_view) {
 }
 void BinaryWriteVisitor::end_object() {}
 
-BinaryReadVisitor::BinaryReadVisitor(std::span<const uint8_t> bytes) : bytes_(bytes) {
+BinaryReadVisitor::BinaryReadVisitor(std::span<const uint8_t> bytes, bool strict_enums)
+    : bytes_(bytes), strict_enums_(strict_enums) {
     uint32_t magic = 0;
     if (read_raw_unchecked(&magic, sizeof(magic)) &&
         read_raw_unchecked(&version_, sizeof(version_)) && magic == BinaryWriteVisitor::kMagic) {
@@ -476,7 +568,7 @@ bool BinaryReadVisitor::read_raw(void* dst, size_t len) noexcept {
 
 bool BinaryReadVisitor::visit_bool(std::string_view, bool& v) {
     uint8_t b = 0;
-    if (!read_raw(&b, sizeof(b))) {
+    if (!read_raw(&b, sizeof(b)) || (b != 0U && b != 1U)) {
         return false;
     }
     v = (b != 0U);
@@ -495,10 +587,20 @@ bool BinaryReadVisitor::visit_u64(std::string_view, uint64_t& v) {
     return read_raw(&v, sizeof(v));
 }
 bool BinaryReadVisitor::visit_f32(std::string_view, float& v) {
-    return read_raw(&v, sizeof(v));
+    float tmp = 0.0f;
+    if (!read_raw(&tmp, sizeof(tmp)) || (strict_enums_ && !std::isfinite(tmp))) {
+        return false;
+    }
+    v = tmp;
+    return true;
 }
 bool BinaryReadVisitor::visit_f64(std::string_view, double& v) {
-    return read_raw(&v, sizeof(v));
+    double tmp = 0.0;
+    if (!read_raw(&tmp, sizeof(tmp)) || (strict_enums_ && !std::isfinite(tmp))) {
+        return false;
+    }
+    v = tmp;
+    return true;
 }
 bool BinaryReadVisitor::visit_string(std::string_view, std::string& v) {
     uint32_t len = 0;

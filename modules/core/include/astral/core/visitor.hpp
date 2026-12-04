@@ -73,6 +73,7 @@ public:
     virtual ~Visitor() = default;
 
     [[nodiscard]] virtual bool is_reading() const noexcept = 0;
+    [[nodiscard]] virtual bool strict_enum_validation() const noexcept { return true; }
     virtual bool visit_bool(std::string_view key, bool& v) = 0;
     virtual bool visit_i32(std::string_view key, int32_t& v) = 0;
     virtual bool visit_u32(std::string_view key, uint32_t& v) = 0;
@@ -155,9 +156,10 @@ public:
     static constexpr uint32_t kMagic = 0x4E425341U; // "ASBN"
     static constexpr uint32_t kFormatVersion = 1U;
 
-    explicit BinaryWriteVisitor(uint32_t version = kFormatVersion);
+    explicit BinaryWriteVisitor(uint32_t version = kFormatVersion, bool strict_enums = true);
 
     [[nodiscard]] bool is_reading() const noexcept override { return false; }
+    [[nodiscard]] bool strict_enum_validation() const noexcept override { return strict_enums_; }
     bool visit_bool(std::string_view key, bool& v) override;
     bool visit_i32(std::string_view key, int32_t& v) override;
     bool visit_u32(std::string_view key, uint32_t& v) override;
@@ -175,16 +177,20 @@ public:
 private:
     void write_raw(const void* data, size_t len);
     std::vector<uint8_t> buffer_;
+    bool strict_enums_ = true;
 };
 
 class BinaryReadVisitor final : public Visitor {
 public:
-    explicit BinaryReadVisitor(std::span<const uint8_t> bytes);
+    explicit BinaryReadVisitor(std::span<const uint8_t> bytes, bool strict_enums = true);
 
     [[nodiscard]] bool valid() const noexcept { return valid_; }
     [[nodiscard]] uint32_t format_version() const noexcept { return version_; }
+    [[nodiscard]] bool at_end() const noexcept { return cursor_ == bytes_.size(); }
+    [[nodiscard]] size_t remaining_bytes() const noexcept { return bytes_.size() - cursor_; }
 
     [[nodiscard]] bool is_reading() const noexcept override { return true; }
+    [[nodiscard]] bool strict_enum_validation() const noexcept override { return strict_enums_; }
     bool visit_bool(std::string_view key, bool& v) override;
     bool visit_i32(std::string_view key, int32_t& v) override;
     bool visit_u32(std::string_view key, uint32_t& v) override;
@@ -204,6 +210,7 @@ private:
     size_t cursor_ = 0;
     uint32_t version_ = 0;
     bool valid_ = false;
+    bool strict_enums_ = true;
 };
 
 } // namespace astral::core

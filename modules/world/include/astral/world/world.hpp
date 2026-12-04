@@ -128,7 +128,12 @@ public:
 
     // Entity lifecycle
     [[nodiscard]] Entity spawn();
-    bool despawn(Entity entity);
+    bool despawn(Entity entity, bool reserve_slot = false);
+    bool restore_reserved(Entity exact_entity);
+    void release_reserved(Entity exact_entity) noexcept;
+    bool spawn_at_exact(Entity exact_entity);
+    [[nodiscard]] bool can_spawn_at_exact(Entity exact_entity) const noexcept;
+    [[nodiscard]] bool is_slot_reserved(Entity entity) const noexcept;
     [[nodiscard]] bool is_alive(Entity entity) const noexcept;
     [[nodiscard]] bool is_valid_ref(EntityRef ref) const noexcept {
         return ref.world_id == world_id_ && is_alive(ref.entity);
@@ -184,8 +189,23 @@ public:
 
     template <typename T>
     [[nodiscard]] ComponentId find_component_id() const noexcept {
-        const auto it = type_to_cid_.find(std::type_index(typeid(std::remove_cvref_t<T>)));
-        return it != type_to_cid_.end() ? it->second : kInvalidComponentId;
+        using U = std::remove_cvref_t<T>;
+        const auto it = type_to_cid_.find(std::type_index(typeid(U)));
+        if (it != type_to_cid_.end()) {
+            return it->second;
+        }
+        if constexpr (requires { core::TypeTraits<U>::kId; }) {
+            const ComponentId cid = find_component_id_by_type_id(core::TypeTraits<U>::kId);
+            const ComponentMeta* meta = find_component_meta(cid);
+            if (meta && meta->size == sizeof(U) && meta->alignment == alignof(U) &&
+                meta->is_trivially_relocatable == std::is_trivially_copyable_v<U> &&
+                meta->name == core::TypeTraits<U>::kName) {
+                return cid;
+            }
+            return kInvalidComponentId;
+        } else {
+            return kInvalidComponentId;
+        }
     }
 
     template <typename T>
@@ -254,6 +274,7 @@ public:
 
     // Hierarchy & depth-ordered transform propagation
     bool set_parent(Entity child, Entity parent);
+    bool set_parent_at(Entity child, Entity parent, size_t sibling_index);
     bool clear_parent(Entity child);
     void propagate_transforms();
 
@@ -276,11 +297,17 @@ private:
         uint32_t archetype_id = 0U;
         uint32_t row = 0U;
         uint32_t next_free = Entity::kInvalidIndex;
+        uint32_t reserved_generation = Entity::kInvalidGeneration;
         bool alive = false;
         bool despawning = false;
+        bool reserved = false;
+        bool reserve_pending = false;
+        bool ever_spawned = false;
     };
 
     void ensure_default_components();
+    void retire_despawning_entity(Entity cur, bool reserve_slot);
+    bool unlink_from_freelist(uint32_t target_idx) noexcept;
     uint32_t get_or_create_archetype(const std::vector<ComponentId>& sorted_sig);
     bool move_entity_to_archetype(Entity entity, uint32_t dst_arch_id,
                                   ComponentId added_cid = kInvalidComponentId,

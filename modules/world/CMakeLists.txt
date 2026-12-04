@@ -8,6 +8,7 @@ astral_add_module(
         src/storage.cpp
         src/world.cpp
         src/world_maintenance.cpp
+        src/world_slots.cpp
     PUBLIC_DEPS
         Astral::Core
 )
