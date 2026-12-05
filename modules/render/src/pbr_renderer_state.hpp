@@ -99,6 +99,7 @@ struct PbrRendererState {
     rhi::IDevice& device;
     shader::ShaderCompiler& compiler;
     std::string shader_dir;
+    ShaderBytecodeLoader spirv_loader;
     PbrPipelines pipes;
     PbrIblResources ibl;
     PbrSamplers samplers;
@@ -106,8 +107,10 @@ struct PbrRendererState {
     uint32_t frame_slot = 0U;
     bool initialized = false;
 
-    PbrRendererState(rhi::IDevice& dev, shader::ShaderCompiler& comp, std::string dir)
-        : device(dev), compiler(comp), shader_dir(std::move(dir)) {}
+    PbrRendererState(rhi::IDevice& dev, shader::ShaderCompiler& comp, std::string dir,
+                     ShaderBytecodeLoader loader)
+        : device(dev), compiler(comp), shader_dir(std::move(dir)), spirv_loader(std::move(loader)) {
+    }
 };
 
 [[nodiscard]] core::Result<void> init_pbr_pipelines_and_resources(PbrRendererState& st);

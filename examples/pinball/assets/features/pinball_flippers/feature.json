@@ -1,0 +1,7 @@
+{
+  "name": "pinball_flippers",
+  "owned_components": ["FlipperControl"],
+  "emitted_events": ["FlipperActivated"],
+  "consumed_events": [],
+  "script_files": ["pinball_flippers.luau"]
+}

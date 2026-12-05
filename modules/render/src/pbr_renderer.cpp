@@ -232,10 +232,12 @@ void wire_pass_captures(RenderGraph& graph, const PassHandles& ph,
 } // namespace
 
 PbrRenderer::PbrRenderer(rhi::IDevice& device, shader::ShaderCompiler& compiler,
-                         std::string shader_dir)
-    : state_(std::make_unique<detail::PbrRendererState>(
-          device, compiler,
-          shader_dir.empty() ? std::string(ASTRAL_RENDER_SHADER_DIR) : std::move(shader_dir))) {}
+                         std::string shader_dir, ShaderBytecodeLoader spirv_loader)
+    : state_(std::make_unique<detail::PbrRendererState>(device, compiler,
+                                                        (!spirv_loader && shader_dir.empty())
+                                                            ? std::string(ASTRAL_RENDER_SHADER_DIR)
+                                                            : std::move(shader_dir),
+                                                        std::move(spirv_loader))) {}
 
 PbrRenderer::~PbrRenderer() {
     shutdown();

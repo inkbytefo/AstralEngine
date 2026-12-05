@@ -1,0 +1,7 @@
+{
+  "name": "pinball_bumpers",
+  "owned_components": ["BumperState", "RolloverState"],
+  "emitted_events": ["ScoreAwarded", "LightFlash"],
+  "consumed_events": ["PhysicsContact", "PhysicsSensorEnter"],
+  "script_files": ["pinball_bumpers.luau"]
+}

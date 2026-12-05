@@ -1,0 +1,22 @@
+{"jsonrpc":"2.0","id":1,"method":"physics.get_stats","params":{}}
+{"jsonrpc":"2.0","id":2,"method":"audio.get_stats","params":{}}
+{"jsonrpc":"2.0","id":3,"method":"script.list_modules","params":{}}
+{"jsonrpc":"2.0","id":4,"method":"engine.step","params":{"frames":4,"fixed_dt":0.0083333333}}
+{"jsonrpc":"2.0","id":5,"method":"render.screenshot","params":{"pass_name":"TonemapAndGradePass","path":"pinball_start.png"}}
+{"jsonrpc":"2.0","id":6,"method":"input.inject_action","params":{"action":"launch_plunger","pressed":true,"value":1.0}}
+{"jsonrpc":"2.0","id":7,"method":"engine.step","params":{"frames":18,"fixed_dt":0.0083333333}}
+{"jsonrpc":"2.0","id":8,"method":"input.inject_action","params":{"action":"launch_plunger","pressed":false,"value":0.0}}
+{"jsonrpc":"2.0","id":9,"method":"engine.step","params":{"frames":110,"fixed_dt":0.0083333333}}
+{"jsonrpc":"2.0","id":10,"method":"render.screenshot","params":{"pass_name":"TonemapAndGradePass","path":"pinball_action.png"}}
+{"jsonrpc":"2.0","id":11,"method":"input.inject_action","params":{"action":"left_flipper","pressed":true,"value":1.0}}
+{"jsonrpc":"2.0","id":12,"method":"input.inject_action","params":{"action":"right_flipper","pressed":true,"value":1.0}}
+{"jsonrpc":"2.0","id":13,"method":"engine.step","params":{"frames":24,"fixed_dt":0.0083333333}}
+{"jsonrpc":"2.0","id":14,"method":"input.inject_action","params":{"action":"left_flipper","pressed":false,"value":0.0}}
+{"jsonrpc":"2.0","id":15,"method":"input.inject_action","params":{"action":"right_flipper","pressed":false,"value":0.0}}
+{"jsonrpc":"2.0","id":16,"method":"engine.step","params":{"frames":40,"fixed_dt":0.0083333333}}
+{"jsonrpc":"2.0","id":17,"method":"script.eval","params":{"source":"local scores = world.entities_with('PinballScore'); assert(#scores == 1, 'PinballScore missing'); local sc = world.get(scores[1], 'PinballScore'); assert(sc.balls_launched >= 1, 'Plunger launch not recorded'); assert(sc.bumper_hits >= 1, 'Expected >= 1 bumper hit'); assert(sc.rollover_hits >= 1, 'Expected >= 1 rollover hit'); assert(sc.total >= 500, 'Expected score >= 500'); local flips = 0; for _, e in ipairs(world.entities_with('FlipperControl')) do local f = world.get(e, 'FlipperControl'); if f then flips = flips + f.flips end end; assert(flips >= 2, 'Expected both flippers actuated'); local found_ball = false; for _, e in ipairs(world.entities_with('Name')) do local n = world.get(e, 'Name'); if n and n.value == 'ChromeBall' then found_ball = true; local lt = world.get(e, 'LocalTransform'); local p = lt.value.position; assert(math.abs(p.x) < 0.37 and p.y > 0.20 and p.y < 0.65 and p.z > -0.68 and p.z < 0.68, 'ChromeBall tunneled outside cabinet'); end end; assert(found_ball, 'ChromeBall missing'); return sc.total"}}
+{"jsonrpc":"2.0","id":18,"method":"test.compare_golden","params":{"actual_png":"pinball_start.png","expected_png":"golden/pinball_start_320x240.png","diff_png":"pinball_start_diff.png","min_ssim":0.95,"max_channel_delta":25}}
+{"jsonrpc":"2.0","id":19,"method":"test.compare_golden","params":{"actual_png":"pinball_action.png","expected_png":"golden/pinball_action_320x240.png","diff_png":"pinball_action_diff.png","min_ssim":0.95,"max_channel_delta":25}}
+{"jsonrpc":"2.0","id":20,"method":"audio.get_stats","params":{}}
+{"jsonrpc":"2.0","id":21,"method":"test.assert_no_validation_errors","params":{}}
+{"jsonrpc":"2.0","id":22,"method":"engine.quit","params":{}}

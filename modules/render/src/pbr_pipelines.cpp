@@ -10,6 +10,27 @@ namespace {
                                                                       std::string_view file,
                                                                       std::string_view entry,
                                                                       shader::ShaderStage stage) {
+    if (st.spirv_loader) {
+        auto loaded = st.spirv_loader(file, entry, stage);
+        if (!loaded) {
+            return loaded.error();
+        }
+        constexpr uint32_t kSpirvMagic = 0x07230203U;
+        if (loaded.value().size() < 5U || loaded.value()[0] != kSpirvMagic) {
+            return core::Error::make(core::ErrorCode::ValidationFailed,
+                                     "Invalid precompiled SPIR-V bytecode for " +
+                                         std::string(file) + ":" + std::string(entry));
+        }
+        shader::CompiledShader compiled{};
+        compiled.stage = stage;
+        compiled.entry_point = std::string(entry);
+        compiled.spirv = std::move(loaded.value());
+        return compiled;
+    }
+    if (st.shader_dir.empty()) {
+        return core::Error::make(core::ErrorCode::NotFound,
+                                 "PbrRenderer shader_dir is empty and no SPIR-V loader was bound");
+    }
     const std::filesystem::path full = std::filesystem::path(st.shader_dir) / file;
     shader::ShaderCompileRequest req{};
     req.source_path = full.string();

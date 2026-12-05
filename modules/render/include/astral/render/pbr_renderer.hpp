@@ -7,11 +7,20 @@
 #include "astral/shader/compiler.hpp"
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <span>
 #include <string>
+#include <string_view>
+#include <vector>
 
 namespace astral::render {
+
+// Optional precompiled SPIR-V provider (e.g. loading `<file>.<entry>.spv` from `engine.apak`
+// via VFS) so packaged standalone executables initialize with zero dependency on source `.slang`
+// directories or `slangc` (ADR-008 / ADR-010).
+using ShaderBytecodeLoader = std::function<core::Result<std::vector<uint32_t>>(
+    std::string_view shader_file, std::string_view entry_point, shader::ShaderStage stage)>;
 
 struct RenderTargetSpec {
     rhi::TextureHandle color_target;
@@ -38,8 +47,8 @@ struct PbrRendererState;
 //   BloomPass -> TonemapAndGradePass
 class PbrRenderer {
 public:
-    PbrRenderer(rhi::IDevice& device, shader::ShaderCompiler& compiler,
-                std::string shader_dir = {});
+    PbrRenderer(rhi::IDevice& device, shader::ShaderCompiler& compiler, std::string shader_dir = {},
+                ShaderBytecodeLoader spirv_loader = {});
     ~PbrRenderer();
 
     PbrRenderer(const PbrRenderer&) = delete;

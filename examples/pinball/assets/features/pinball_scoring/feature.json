@@ -1,0 +1,7 @@
+{
+  "name": "pinball_scoring",
+  "owned_components": ["PinballScore"],
+  "emitted_events": [],
+  "consumed_events": ["ScoreAwarded", "BallLaunched"],
+  "script_files": ["pinball_scoring.luau"]
+}

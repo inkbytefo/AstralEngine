@@ -1,0 +1,7 @@
+{
+  "name": "pinball_lights",
+  "owned_components": ["TableLightState"],
+  "emitted_events": [],
+  "consumed_events": ["LightFlash", "FlipperActivated"],
+  "script_files": ["pinball_lights.luau"]
+}
